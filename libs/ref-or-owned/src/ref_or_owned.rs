@@ -12,19 +12,21 @@ pub enum RefOrOwned<'t, T> {
 }
 
 impl<'t, T> RefOrOwned<'t, T> {
-    pub fn as_ref(&self) -> &T {
-        match self {
-            RefOrOwned::Ref(borrowed) => borrowed,
-            RefOrOwned::Owned(owned) => owned,
-        }
-    }
-
     pub fn into_owned(self) -> T
     where
         T: Clone,
     {
         match self {
             RefOrOwned::Ref(borrowed) => borrowed.clone(),
+            RefOrOwned::Owned(owned) => owned,
+        }
+    }
+}
+
+impl<'t, T> AsRef<T> for RefOrOwned<'t, T> {
+    fn as_ref(&self) -> &T {
+        match self {
+            RefOrOwned::Ref(borrowed) => borrowed,
             RefOrOwned::Owned(owned) => owned,
         }
     }

@@ -122,7 +122,7 @@ impl<'t, T> IntoIterator for SliceOrBox<'t, T> {
 
     fn into_iter(self) -> Self::IntoIter {
         match self {
-            SliceOrBox::Slice(items) => SliceOrBoxIterator::Slice(items.into_iter()),
+            SliceOrBox::Slice(items) => SliceOrBoxIterator::Slice(items.iter()),
             // IntoIterator for Box somehow only has a borrowing
             // implementation in std, thus convert to a Vec first
             // (that should be cheap?)

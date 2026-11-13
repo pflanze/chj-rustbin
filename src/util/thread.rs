@@ -55,7 +55,7 @@ impl Stopper {
 pub struct StopperReader(Arc<AtomicBool>);
 
 impl StopperReader {
-    pub fn get(&self) -> bool {
+    pub fn should_stop(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
 }

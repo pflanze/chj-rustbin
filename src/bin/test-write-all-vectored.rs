@@ -58,7 +58,7 @@ fn main() -> Result<()> {
     let signaller_stop_reader = signaller_stop.reader();
     let _signaller = spawnt("signaller", move || {
         let mut rng = thread_rng();
-        while !signaller_stop_reader.get() {
+        while !signaller_stop_reader.should_stop() {
             sleep(Duration::from_micros(rng.gen_range(5000..20000)));
             eprintln!("killing");
             unsafe {

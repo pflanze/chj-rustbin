@@ -25,7 +25,7 @@ use crate::{
         fm::Fm, kernel::Kernel, kernel_worker::KernelWorker, mode::Action,
     },
     scripting::linux::kernel_version::KernelVersion,
-    util::{anyhow::AnyhowError, link_rename::link_rename},
+    util::{anyhow::AnyhowError, link_ops::link_rename},
 };
 
 /// Map a relative path to the SHA-256 hash hex string

@@ -8,7 +8,7 @@ pub mod io;
 pub mod let_format_or;
 pub mod limited_warn;
 pub mod lines_chunks;
-pub mod link_rename;
+pub mod link_ops;
 pub mod map_trait;
 pub mod network_interface;
 pub mod num_hardware_threads;

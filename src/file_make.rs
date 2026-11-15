@@ -71,6 +71,12 @@ impl<P: AsRef<Path>> IntoPathIterator for &[P] {
     }
 }
 
+impl<P: AsRef<Path>> IntoPathIterator for Vec<P> {
+    fn into_path_iterator(&self) -> impl Iterator<Item = &Path> {
+        self.iter().map(|p| p.as_ref())
+    }
+}
+
 impl<const N: usize, P: AsRef<Path>> IntoPathIterator for [P; N] {
     fn into_path_iterator(&self) -> impl Iterator<Item = &Path> {
         self.iter().map(|p| p.as_ref())

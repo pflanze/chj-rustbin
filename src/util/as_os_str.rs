@@ -13,3 +13,14 @@ impl<T: AsRef<OsStr>> AsOsStr for T {
         self.as_ref()
     }
 }
+
+/// Create an array with `&OsStr` values
+#[macro_export]
+macro_rules! os {
+    [ $($arg:expr),* $(,)? ] => { {
+        use $crate::util::as_os_str::AsOsStr;
+        [
+            $(($arg).as_os_str()),*
+        ]
+    } }
+}

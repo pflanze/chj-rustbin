@@ -1,5 +1,5 @@
 use std::{
-    fs::{hard_link, rename},
+    fs::{hard_link, remove_file, rename},
     path::Path,
 };
 
@@ -19,7 +19,8 @@ pub enum LinkRenameError {
     Rename(std::io::Error),
 }
 
-/// Create a new hard link from `from` to `to`, even if `to` exists
+/// Create a new hard link from `from` to `to`, even if `to` exists,
+/// replacing `to` atomically
 ///
 /// This is done by way of first making one to a temporary location
 /// then renaming it.
@@ -42,4 +43,26 @@ pub fn link_rename(from: &Path, to: &Path) -> Result<(), LinkRenameError> {
     Err(anyhow!(
         "ran out of attempts finding a non-conflicting temporary path"
     ))?
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LinkUnlinkError {
+    #[error("hardlinking to the target location: {0:#}")]
+    Linking(std::io::Error),
+    #[error(
+        "deleting the original after hardlinking to the target location: {0:#}"
+    )]
+    Unlinking(std::io::Error),
+}
+
+/// "Rename" a file `from` to `to`, but safely give an error if `to`
+/// exists
+///
+/// This is done by way of first hard-linking it to `to` then
+/// unlinking the original. This means that unlike when using `stat`
+/// then `rename`, there is no race risking deletion of an existing
+/// file at `to`.
+pub fn link_unlink(from: &Path, to: &Path) -> Result<(), LinkUnlinkError> {
+    hard_link(from, to).map_err(LinkUnlinkError::Linking)?;
+    remove_file(from).map_err(LinkUnlinkError::Unlinking)
 }

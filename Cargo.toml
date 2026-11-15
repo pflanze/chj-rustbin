@@ -18,6 +18,7 @@ external-webget = { path = "libs/external-webget" }
 ref-cons-list = { path = "libs/ref-cons-list" }
 into-cow-path = { path = "libs/into-cow-path" }
 maybe-expand-tilde = { path = "libs/maybe-expand-tilde" }
+ref-or-owned = { path = "libs/ref-or-owned" }
 
 #clap-with-warnings = { path = "../clap-with-warnings/clap-with-warnings" }
 # removed for Debian bookworm:

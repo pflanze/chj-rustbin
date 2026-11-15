@@ -178,6 +178,7 @@ dependencies = [
  "rand",
  "rayon",
  "ref-cons-list",
+ "ref-or-owned",
  "regex",
  "tai64",
  "tempfile",
@@ -1038,6 +1039,13 @@ dependencies = [
 [[package]]
 name = "ref-cons-list"
 version = "0.1.0"
+
+[[package]]
+name = "ref-or-owned"
+version = "0.1.0"
+dependencies = [
+ "derive_more",
+]
 
 [[package]]
 name = "regex"

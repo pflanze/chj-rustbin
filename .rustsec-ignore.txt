@@ -21,3 +21,8 @@ RUSTSEC-2026-0204
 # cxx 1.0.83 affected by RUSTSEC-2026-0202 (unsound)
 RUSTSEC-2026-0202
 
+# adler 1.0.2 affected by RUSTSEC-2025-0056 (unmaintained)
+RUSTSEC-2025-0056
+
+# instant 0.1.12 affected by RUSTSEC-2024-0384 (unmaintained)
+RUSTSEC-2024-0384

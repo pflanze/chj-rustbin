@@ -125,9 +125,11 @@ impl Mode {
     pub fn fm(&self, for_action: Action) -> FileMake {
         let build = || FileMake {
             mode: FileMakeMode::Build,
+            ..Default::default()
         };
         let check = || FileMake {
             mode: FileMakeMode::ReportMissing,
+            ..Default::default()
         };
         if self.allow_install_only() {
             match for_action {

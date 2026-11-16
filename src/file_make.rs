@@ -1,6 +1,10 @@
 //! A make system (file-based like `make`) for use within Rust programs
 
-use std::{io::ErrorKind, path::Path};
+use std::{
+    io::ErrorKind,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use anyhow::{anyhow, Context};
 
@@ -99,28 +103,56 @@ pub enum FileMakeMode {
     ReportMissing,
 }
 
-#[derive(Debug, Default)]
+/// A file making rule
+///
+/// Run as `fm.run(Make { ... })` (where `fm` is a `FileMake`
+/// instance).
+///
+/// The use of this struct is optional, you can instead call
+/// `fm.make(target, dependencies, action)` which uses default values
+/// for the other fields.
+pub struct Make<TargetPath, Dependencies, BuildError, F>
+where
+    TargetPath: AsRef<Path>,
+    Dependencies: IntoPathIterator,
+    BuildError: std::error::Error + Send + Sync + 'static,
+    F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
+{
+    /// If true, then if there is an error from `action`, but `target`
+    /// does already exist,
+    pub use_existing_target_on_error: bool,
+    /// The path to create or update (could hold more data than just
+    /// the path, as long as `AsRef<Path>` is implemented). Can be a
+    /// directory, but symlinks are not accepted.
+    pub target: TargetPath,
+    /// The paths that are determining the contents of `target` and
+    /// lead to a rebuild if they are not all the same age or older
+    /// than `target`
+    pub dependencies: Dependencies,
+    /// The function to run to (re)generate the `target` if
+    /// needed. Receives a reference to the `target` and ownership of
+    /// `dependencies`.
+    pub action: F,
+}
+
+/// General context for running make
+#[derive(Debug, Clone, Default)]
 pub struct FileMake {
     pub mode: FileMakeMode,
+    /// Collected errors from when the `use_existing_target_on_error`
+    /// field of `Make` is true and an action returned an error. If
+    /// unset, `use_existing_target_on_error` is assumed to be false
+    /// (the error is always reported immediately).
+    pub ignored_errors: Option<Arc<Mutex<Vec<Box<dyn std::error::Error>>>>>,
 }
 
 impl FileMake {
     /// Run `build_action` if `target` does not exist or is older than any
     /// of the paths in `dependencies`.
     ///
-    /// `target` can be a directory, but symlinks are not accepted.
-    pub fn make<
-        'path,
-        TargetPath,
-        Dependencies,
-        DependencyError,
-        BuildError,
-        F,
-    >(
+    pub fn run<TargetPath, Dependencies, DependencyError, BuildError, F>(
         &self,
-        target: TargetPath,
-        dependencies: Dependencies,
-        build_action: F,
+        make: Make<TargetPath, Dependencies, BuildError, F>,
     ) -> Result<TargetPath, MakeError<DependencyError, BuildError>>
     where
         TargetPath: AsRef<Path>,
@@ -129,8 +161,15 @@ impl FileMake {
         BuildError: std::error::Error + Send + Sync + 'static,
         F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
     {
+        let Make {
+            use_existing_target_on_error,
+            target,
+            dependencies,
+            action,
+        } = make;
+
         let target_ref = target.as_ref();
-        let build = || {
+        let build = |target_exists| {
             match self.mode {
                 FileMakeMode::Build => (),
                 FileMakeMode::ReportMissing => {
@@ -141,7 +180,20 @@ impl FileMake {
             }
 
             eprintln!("making target {target_ref:?}");
-            build_action(&target, &dependencies).map_err(MakeError::BuildAction)
+            match action(&target, &dependencies) {
+                Ok(()) => Ok(()),
+                Err(e) => {
+                    if target_exists && use_existing_target_on_error {
+                        if let Some(m) = self.ignored_errors.as_ref() {
+                            let mut vec =
+                                m.lock().expect("no panics during push");
+                            vec.push(Box::new(e));
+                            return Ok(());
+                        }
+                    }
+                    Err(MakeError::BuildAction(e))
+                }
+            }
         };
         match target_ref.symlink_metadata() {
             Ok(target_metadata) => {
@@ -194,13 +246,13 @@ impl FileMake {
                 }
 
                 if needs_build {
-                    build()?;
+                    build(true)?;
                 } else {
                     eprintln!("target {target_ref:?} is up to date");
                 }
             }
             Err(e) => match e.kind() {
-                ErrorKind::NotFound => build()?,
+                ErrorKind::NotFound => build(false)?,
                 _ => Err(e)
                     .with_context(|| {
                         anyhow!("getting metadata for {target_ref:?}")
@@ -209,5 +261,31 @@ impl FileMake {
             },
         }
         Ok(target)
+    }
+
+    /// Run `build_action` if `target` does not exist or is older than
+    /// any of the paths in `dependencies`.
+    ///
+    /// See documentation on `Make` for more details and further
+    /// options (if you use the `run` method instead of `make`).
+    pub fn make<TargetPath, Dependencies, DependencyError, BuildError, F>(
+        &self,
+        target: TargetPath,
+        dependencies: Dependencies,
+        action: F,
+    ) -> Result<TargetPath, MakeError<DependencyError, BuildError>>
+    where
+        TargetPath: AsRef<Path>,
+        Dependencies: IntoPathIterator,
+        DependencyError: std::error::Error + Send + Sync + 'static,
+        BuildError: std::error::Error + Send + Sync + 'static,
+        F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
+    {
+        self.run(Make {
+            use_existing_target_on_error: Default::default(),
+            target,
+            dependencies,
+            action,
+        })
     }
 }

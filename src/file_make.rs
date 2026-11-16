@@ -201,7 +201,11 @@ impl FileMake {
             }
             Err(e) => match e.kind() {
                 ErrorKind::NotFound => build()?,
-                _ => (),
+                _ => Err(e)
+                    .with_context(|| {
+                        anyhow!("getting metadata for {target_ref:?}")
+                    })
+                    .map_err(MakeError::FileHandling)?,
             },
         }
         Ok(target)

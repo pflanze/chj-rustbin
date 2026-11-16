@@ -24,9 +24,22 @@ test_bag: target/release/test-bag
 test_write-all-vectored: target/release/test-write-all-vectored
 	test/write-all-vectored
 
-test: test_intersection test_priorities test_bag test_write-all-vectored
+test-cargo:
 	cargo test --release
 	git status > /dev/null || true
+
+test-fast: test-cargo test_intersection test_priorities
+
+test-only-expensive: test_bag test_write-all-vectored
+
+
+test: test-fast
+
+test-all: test-fast test-only-expensive
+
+
+test-everything: test-all miri-all
+
 
 miri-all: miri-test miri-bag miri-shared-regions miri-lst-segmented miri-lst
 

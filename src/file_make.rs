@@ -4,6 +4,7 @@ use std::{
     io::ErrorKind,
     path::Path,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use anyhow::{anyhow, Context};
@@ -121,6 +122,9 @@ where
     /// If true, then if there is an error from `action`, but `target`
     /// does already exist,
     pub use_existing_target_on_error: bool,
+    /// If given, and `target` exists and newer than its dependencies,
+    /// but is older than the given duration, `action` is run anyway.
+    pub max_age: Option<Duration>,
     /// The path to create or update (could hold more data than just
     /// the path, as long as `AsRef<Path>` is implemented). Can be a
     /// directory, but symlinks are not accepted.
@@ -163,13 +167,14 @@ impl FileMake {
     {
         let Make {
             use_existing_target_on_error,
+            max_age,
             target,
             dependencies,
             action,
         } = make;
 
         let target_ref = target.as_ref();
-        let build = |target_exists| {
+        let build = |target_exists, reason| {
             match self.mode {
                 FileMakeMode::Build => (),
                 FileMakeMode::ReportMissing => {
@@ -179,7 +184,7 @@ impl FileMake {
                 }
             }
 
-            eprintln!("making target {target_ref:?}");
+            eprintln!("making target {target_ref:?} ({reason})");
             match action(&target, &dependencies) {
                 Ok(()) => Ok(()),
                 Err(e) => {
@@ -245,14 +250,28 @@ impl FileMake {
                     }
                 }
 
+                let mut reason = "fresh dependencies";
+                if !needs_build {
+                    if let Some(max_age) = max_age {
+                        let age = target_modified.elapsed()
+                            .context("getting elapsed time for the modification time of the target file")
+                            .map_err(MakeError::FileHandling)
+                            ?;
+                        if age > max_age {
+                            needs_build = true;
+                            reason = "aged out";
+                        }
+                    }
+                }
+
                 if needs_build {
-                    build(true)?;
+                    build(true, reason)?;
                 } else {
                     eprintln!("target {target_ref:?} is up to date");
                 }
             }
             Err(e) => match e.kind() {
-                ErrorKind::NotFound => build(false)?,
+                ErrorKind::NotFound => build(false, "does not exist yet")?,
                 _ => Err(e)
                     .with_context(|| {
                         anyhow!("getting metadata for {target_ref:?}")
@@ -283,6 +302,7 @@ impl FileMake {
     {
         self.run(Make {
             use_existing_target_on_error: Default::default(),
+            max_age: Default::default(),
             target,
             dependencies,
             action,

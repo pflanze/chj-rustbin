@@ -46,7 +46,9 @@ impl Display for ReportKind {
 
 #[derive(Debug)]
 enum RebootNeeded {
-    No,
+    No {
+        running_kernel_version: KernelVersion,
+    },
     Upgrade {
         from: KernelVersion,
         to: KernelVersion,
@@ -57,7 +59,9 @@ enum RebootNeeded {
 impl RebootNeeded {
     fn is_yes(&self) -> bool {
         match self {
-            RebootNeeded::No => false,
+            RebootNeeded::No {
+                running_kernel_version: _,
+            } => false,
             RebootNeeded::Upgrade {
                 from: _,
                 to: _,
@@ -70,7 +74,9 @@ impl RebootNeeded {
 impl Display for RebootNeeded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            RebootNeeded::No => f.write_str("no-reboot-needed"),
+            RebootNeeded::No {
+                running_kernel_version: at,
+            } => write!(f, "no-reboot-needed (running {at})"),
             RebootNeeded::Upgrade {
                 from,
                 to,
@@ -366,7 +372,9 @@ fn run(
             base_path: current_kernel.worker().base_dir().into_arc_path(),
         }
     } else {
-        RebootNeeded::No
+        RebootNeeded::No {
+            running_kernel_version,
+        }
     };
 
     if reboot_needed.is_yes() {
@@ -400,24 +408,25 @@ fn main() -> Result<()> {
 
     let reboot_needed = if let Some(report_path) = &processed_opts.report_to {
         let (report, reboot_needed) = match run(&processed_opts) {
-            Ok((report_kind, reboot_needed)) => {
-                (format!("{report_kind}\n{reboot_needed}\n"), reboot_needed)
-            }
+            Ok((report_kind, reboot_needed)) => (
+                format!("{report_kind}\n{reboot_needed}\n"),
+                reboot_needed.is_yes(),
+            ),
             Err(KernelWorkerError::Locked) => return Ok(()),
-            Err(e) => (format!("error\n{e:#}\n"), RebootNeeded::No),
+            Err(e) => (format!("error\n{e:#}\n"), false),
         };
         std::fs::write(report_path, report)
             .with_context(|| anyhow!("writing report to {report_path:?}"))?;
         reboot_needed
     } else {
         match run(&processed_opts) {
-            Ok((_report_kinde, reboot_needed)) => reboot_needed,
+            Ok((_report_kinde, reboot_needed)) => reboot_needed.is_yes(),
             Err(KernelWorkerError::Locked) => return Ok(()),
             Err(e) => Err(e)?,
         }
     };
 
-    if reboot_needed.is_yes() && processed_opts.mode.do_reboot() {
+    if reboot_needed && processed_opts.mode.do_reboot() {
         ScriptContext::default().cmd("reboot", ())?;
     }
     Ok(())

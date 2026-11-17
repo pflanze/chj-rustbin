@@ -15,7 +15,7 @@ pub trait EasyWebget {
         url: &str,
         to: impl AsRef<Path>,
     ) -> Result<(), GetToFileError>;
-    fn get(self, url: &str) -> Result<BString, RequestError>;
+    fn get(&self, url: &str) -> Result<BString, RequestError>;
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -45,7 +45,7 @@ impl EasyWebget for WebGet {
         Ok(())
     }
 
-    fn get(self, url: &str) -> Result<BString, RequestError> {
+    fn get(&self, url: &str) -> Result<BString, RequestError> {
         let request = Request {
             url: url.into(),
             follow: true,

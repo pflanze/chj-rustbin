@@ -163,6 +163,7 @@ dependencies = [
  "internal-iterator",
  "into-cow-path",
  "kstring",
+ "lazy_static",
  "libc",
  "log",
  "maybe-expand-tilde",

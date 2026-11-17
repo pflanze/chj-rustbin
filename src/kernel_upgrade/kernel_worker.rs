@@ -3,14 +3,18 @@ use std::{
     fs::File,
     os::fd::AsRawFd,
     path::{Path, PathBuf},
+    str::FromStr,
 };
 
 use anyhow::{anyhow, Context, Result};
 use cj_path_util::path_util::AppendToPath;
+use lazy_static::lazy_static;
 use nix::fcntl::{flock, FlockArg};
+use regex::bytes::Regex;
 
 use crate::{
     def_subdirs,
+    easy_webget::EasyWebget,
     file_make::MakeError,
     gpg::Gpg,
     kernel_upgrade::{
@@ -151,6 +155,27 @@ impl KernelWorker {
                 &self.linux_path(),
             )?,
         })
+    }
+
+    /// Retrieve the list of stable versions from kernel.org
+    pub fn webget_stable_kernel_versions(&self) -> Result<Vec<KernelVersion>> {
+        lazy_static! {
+            static ref RE: Regex = Regex::new("<title>([^:]+): stable</title>")
+                .expect("correct syntax");
+        }
+
+        let kdist = self
+            .webget()
+            .get("https://www.kernel.org/feeds/kdist.xml")?;
+
+        let re: &Regex = &*RE;
+        re.captures_iter(&kdist)
+            .map(|c| c.get(1).expect("always in regex"))
+            .map(|m| -> Result<_> {
+                let s = std::str::from_utf8(m.as_bytes())?;
+                KernelVersion::from_str(s)
+            })
+            .collect()
     }
 
     pub fn kernel_with_version(&self, version: KernelVersion) -> Kernel<'_> {

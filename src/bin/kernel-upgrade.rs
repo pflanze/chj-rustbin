@@ -20,6 +20,7 @@ use chj_rustbin::{
     script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
     util::{
+        display_vec::DisplayItems,
         network_interface::{external_interfaces, SummarizeAs},
         num_hardware_threads::num_hardware_threads,
     },
@@ -113,6 +114,11 @@ struct Opts {
     #[clap(long)]
     dev_force_uid: Option<uid_t>,
 
+    /// Omit checking whether the retrieved version of the kernel is one of the
+    /// officially stable ones
+    #[clap(long)]
+    no_check_stable: bool,
+
     /// Exit silently if another instance is running
     #[clap(long)]
     skip_if_locked: bool,
@@ -190,6 +196,7 @@ struct Opts {
 }
 
 struct ProcessedOpts {
+    check_stable: bool,
     skip_if_locked: bool,
     skip_if_offline: bool,
     mode: Mode,
@@ -207,6 +214,7 @@ impl TryFrom<Opts> for ProcessedOpts {
     fn try_from(value: Opts) -> std::result::Result<Self, Self::Error> {
         let Opts {
             dev_force_uid,
+            no_check_stable,
             skip_if_locked,
             skip_if_offline,
             make_oldconfig,
@@ -257,6 +265,7 @@ impl TryFrom<Opts> for ProcessedOpts {
         };
 
         Ok(Self {
+            check_stable: !no_check_stable,
             skip_if_locked,
             skip_if_offline,
             mode,
@@ -341,6 +350,19 @@ fn run(
         }
 
         println!("kernel-upgrade: executed {num_updates} steps of patch version updates.");
+
+        if opts.check_stable {
+            let stable_kernel_versions =
+                worker.webget_stable_kernel_versions()?;
+            let cur = current_kernel.version();
+            if !stable_kernel_versions.contains(cur) {
+                Err(anyhow!(
+                    "the current kernel version {cur} \
+                     is not one of the indicated stable versions: {}",
+                    DisplayItems(&stable_kernel_versions)
+                ))?
+            }
+        }
     }
 
     let n_hw_threads = num_hardware_threads(opts.num_cores);

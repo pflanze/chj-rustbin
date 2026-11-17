@@ -142,7 +142,8 @@ impl KernelWorker {
         (&self.dirs.base_dir).append("linux")
     }
 
-    pub fn current_kernel(&self) -> Result<Kernel<'_>> {
+    /// The version of the kernel in the directory at `linux_path()`
+    pub fn get_current_kernel(&self) -> Result<Kernel<'_>> {
         Ok(Kernel {
             worker: self,
             version: KernelVersion::from_makefile_in_directory(

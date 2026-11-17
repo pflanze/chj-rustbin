@@ -1,5 +1,6 @@
 pub mod anyhow;
 pub mod as_os_str;
+pub mod display_vec;
 pub mod div;
 pub mod forked_drop;
 pub mod into_iterator_with_bottom;

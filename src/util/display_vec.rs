@@ -1,0 +1,45 @@
+//! Wrappers for easy display of sequences of displayable or debuggable items
+
+// I *did* something like this somewhere?
+
+use std::fmt::{Debug, Display};
+
+pub struct DisplayItems<'s, Seq>(pub &'s Seq)
+where
+    &'s Seq: IntoIterator,
+    <&'s Seq as IntoIterator>::Item: Display;
+
+impl<'s, Seq> Display for DisplayItems<'s, Seq>
+where
+    &'s Seq: IntoIterator,
+    <&'s Seq as IntoIterator>::Item: Display,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut first = true;
+        for item in self.0.into_iter() {
+            write!(f, "{}{item}", if first { "" } else { ", " })?;
+            first = false;
+        }
+        Ok(())
+    }
+}
+
+pub struct DebugItems<'s, Seq>(pub &'s Seq)
+where
+    &'s Seq: IntoIterator,
+    <&'s Seq as IntoIterator>::Item: Debug;
+
+impl<'s, Seq> Debug for DebugItems<'s, Seq>
+where
+    &'s Seq: IntoIterator,
+    <&'s Seq as IntoIterator>::Item: Debug,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut first = true;
+        for item in self.0.into_iter() {
+            write!(f, "{}{item:?}", if first { "" } else { ", " })?;
+            first = false;
+        }
+        Ok(())
+    }
+}

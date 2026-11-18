@@ -1,12 +1,13 @@
 use std::{
     borrow::Cow,
     ffi::OsStr,
+    fmt::{Arguments, Debug},
     fs::File,
-    io::Read,
+    io::{stderr, Read, StderrLock, Write},
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::Arc,
+    sync::{Arc, MutexGuard},
 };
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -16,6 +17,7 @@ use cj_path_util::path_util::AppendToPath;
 use maybe_expand_tilde::{let_path_expand_tilde, MaybeExpandTilde};
 
 use crate::{
+    io::unix::file_with_debug::FileWithDebug,
     util::into_iterator_with_bottom::IntoIteratorWithBottom,
     utillib::into_arc_path::IntoArcPath,
 };
@@ -31,6 +33,30 @@ pub struct ScriptContext {
     /// a relative path, it is relative to the current directory of
     /// the process at the time of use!
     pub cwd: Option<Arc<Path>>,
+    /// Redirection of output, if any; used as stdout and stderr for
+    /// running commands, and returned by the `out` method.
+    pub output: Option<FileWithDebug>,
+}
+
+pub enum OutLock<'t> {
+    Stderr(StderrLock<'t>),
+    File(MutexGuard<'t, File>),
+}
+
+impl<'t> Write for OutLock<'t> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            OutLock::Stderr(stderr_lock) => stderr_lock.write(buf),
+            OutLock::File(mutex_guard) => mutex_guard.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            OutLock::Stderr(stderr_lock) => stderr_lock.flush(),
+            OutLock::File(mutex_guard) => mutex_guard.flush(),
+        }
+    }
 }
 
 impl ScriptContext {
@@ -41,6 +67,31 @@ impl ScriptContext {
                               +++++++++++++++++++++++++++++++++++++++++++++++++++++++++\
                               +++++++++++++++++++++++++++";
         self.x.map(|n| &PLUSES[0..(n as usize)])
+    }
+
+    /// Return a locked output filehandle to either self.output, or if
+    /// unset, stderr. Note that this filehandle is unbuffered.
+    pub fn out(&self) -> OutLock<'_> {
+        if let Some(o) = self.output.as_ref() {
+            OutLock::File(o.lock())
+        } else {
+            OutLock::Stderr(stderr().lock())
+        }
+    }
+
+    /// Write a log message to `self.out()`
+    ///
+    /// Use as in `ctx.log(format_args!("..."))?` [XX? or
+    /// `script_log!(ctx, "...")?`].
+    ///
+    /// Writes a timestamp.
+    pub fn log(&self, args: Arguments) -> Result<(), std::io::Error> {
+        let now = chrono::Utc::now();
+        // self.out() isn't buffered, thus build a full message to
+        // reduce writes:
+        let message = format!("{now}\t{args}\n");
+        let mut o = self.out();
+        o.write_all(message.as_bytes())
     }
 
     /// Base `path` on `self.cwd` if defined
@@ -57,10 +108,12 @@ impl ScriptContext {
         }
     }
 
+    /// Return a new instance with cwd changed to the given value
     pub fn set_cwd<P: IntoArcPath>(&self, cwd: P) -> Self {
         let this = Self {
             x: self.x.map(|x| x.saturating_add(1)),
             cwd: Some(cwd.into_arc_path()),
+            output: self.output.clone(),
         };
         if let Some(pluses) = this.pluses() {
             eprintln!(
@@ -71,17 +124,52 @@ impl ScriptContext {
         this
     }
 
+    /// Return a new instance with cwd unset, meaning the process cwd
+    /// is used as base instead.
     pub fn unset_cwd(&self) -> Self {
         Self {
             x: self.x,
             cwd: None,
+            output: self.output.clone(),
         }
     }
 
-    pub fn cmd_acceptable<A>(
+    /// Return a new instance with output changed to the given
+    /// value. This leads to `out()` to return this and hence
+    /// subsequent redirects and `log()` calls to go to this `out`
+    /// instead of the previous one or the process `stderr()`
+    /// filehandle.
+    pub fn set_output<W>(&self, out: W) -> Self
+    where
+        FileWithDebug: From<W>,
+    {
+        Self {
+            // Remain in same level, OK? More like `{ }` in bash, not
+            // `( )`?
+            x: self.x,
+            cwd: self.cwd.clone(),
+            output: Some(out.into()),
+        }
+    }
+
+    /// Return a new instance with output unset, meaning the process
+    /// `stderr()` filehandle is returned by `out()` and used for
+    /// redirections and logging instead.
+    pub fn unset_output(&self) -> Self {
+        Self {
+            x: self.x,
+            cwd: self.cwd.clone(),
+            output: None,
+        }
+    }
+
+    pub fn cmd_redirs_acceptable<A>(
         &self,
         prog: &str,
         args: A,
+        stdin: Option<File>,
+        stdout: Option<File>,
+        stderr: Option<File>,
         acceptable_exit_codes: &[i32],
     ) -> Result<i32>
     where
@@ -92,6 +180,25 @@ impl ScriptContext {
         if let Some(path) = &self.cwd {
             cmd.current_dir(path);
         }
+        if let Some(f) = stdin {
+            cmd.stdin(f);
+        }
+        if let Some(f) = stdout {
+            cmd.stdout(f);
+        } else if let Some(o) = self.output.as_ref() {
+            cmd.stdout(o.nonblocking_dup()?);
+        }
+        if let Some(f) = stderr {
+            cmd.stderr(f);
+        } else if let Some(o) = self.output.as_ref() {
+            // Sadly it seems *impossible* to use the same fd for both
+            // stdout and stderr! A strict limitation of the Command
+            // API which requires owned `File` instances, and those
+            // cannot share the same `fd`, but can only be
+            // `dup`s. Dunno if that is a sane API.
+            cmd.stderr(o.nonblocking_dup()?);
+        }
+
         if let Some(pluses) = self.pluses() {
             eprintln!("{pluses} {cmd:?}");
         }
@@ -113,6 +220,25 @@ impl ScriptContext {
                 bail!("{prog:?} exited via signal {signal:?}")
             }
         }
+    }
+
+    pub fn cmd_acceptable<A>(
+        &self,
+        prog: &str,
+        args: A,
+        acceptable_exit_codes: &[i32],
+    ) -> Result<i32>
+    where
+        for<'t> &'t A: IntoIteratorWithBottom<&'t OsStr>,
+    {
+        self.cmd_redirs_acceptable(
+            prog,
+            args,
+            None,
+            None,
+            None,
+            acceptable_exit_codes,
+        )
     }
 
     pub fn cmd<A>(&self, prog: &str, args: A) -> Result<()>
@@ -151,10 +277,12 @@ impl ScriptContext {
     /// Run prog with args, capturing its stdout, but letting it inherit
     /// stderr. Unlike shell's backtick (subcommand capture), does not
     /// remove a trailing newline.
-    pub fn cmd_backtick<A>(
+    pub fn cmd_capturing_stdout<A>(
         &self,
         prog: &str,
         args: A,
+        stdin: Option<File>,
+        stderr: Option<File>,
         acceptable_exit_codes: &[i32],
     ) -> Result<BString>
     where
@@ -162,10 +290,19 @@ impl ScriptContext {
     {
         let mut cmd = Command::new(prog);
         cmd.args(args.into_iter_with_bottom());
-        cmd.stdout(Stdio::piped());
         if let Some(path) = &self.cwd {
             cmd.current_dir(path);
         }
+        if let Some(f) = stdin {
+            cmd.stdin(f);
+        }
+        cmd.stdout(Stdio::piped());
+        if let Some(f) = stderr {
+            cmd.stderr(f);
+        } else if let Some(o) = self.output.as_ref() {
+            cmd.stderr(o.nonblocking_dup()?);
+        }
+
         if let Some(pluses) = self.pluses() {
             eprintln!("{pluses} `{cmd:?}`");
         }
@@ -192,9 +329,10 @@ impl ScriptContext {
         }
     }
 
-    /// Run prog with args, capturing its stderr, but letting it inherit
-    /// stdout.
-    pub fn cmd_capturing_stderr<A>(
+    /// Run prog with args, capturing its stdout, but letting it inherit
+    /// stderr. Unlike shell's backtick (subcommand capture), does not
+    /// remove a trailing newline.
+    pub fn cmd_backtick<A>(
         &self,
         prog: &str,
         args: A,
@@ -203,12 +341,37 @@ impl ScriptContext {
     where
         for<'t> &'t A: IntoIteratorWithBottom<&'t OsStr>,
     {
+        self.cmd_capturing_stdout(prog, args, None, None, acceptable_exit_codes)
+    }
+
+    /// Run prog with args, capturing its stderr, but letting it inherit
+    /// stdout.
+    pub fn cmd_capturing_stderr<A>(
+        &self,
+        prog: &str,
+        args: A,
+        stdin: Option<File>,
+        stdout: Option<File>,
+        acceptable_exit_codes: &[i32],
+    ) -> Result<BString>
+    where
+        for<'t> &'t A: IntoIteratorWithBottom<&'t OsStr>,
+    {
         let mut cmd = Command::new(prog);
         cmd.args(args.into_iter_with_bottom());
-        cmd.stderr(Stdio::piped());
         if let Some(path) = &self.cwd {
             cmd.current_dir(path);
         }
+        if let Some(f) = stdin {
+            cmd.stdin(f);
+        }
+        if let Some(f) = stdout {
+            cmd.stdout(f);
+        } else if let Some(o) = self.output.as_ref() {
+            cmd.stdout(o.nonblocking_dup()?);
+        }
+        cmd.stderr(Stdio::piped());
+
         if let Some(pluses) = self.pluses() {
             eprintln!("{pluses} `{cmd:?}`2");
         }
@@ -242,6 +405,7 @@ impl ScriptContext {
         &self,
         prog: &str,
         args: A,
+        stdin: Option<File>,
         acceptable_exit_codes: &[i32],
     ) -> Result<(BString, BString)>
     where
@@ -249,11 +413,15 @@ impl ScriptContext {
     {
         let mut cmd = Command::new(prog);
         cmd.args(args.into_iter_with_bottom());
-        cmd.stdout(Stdio::piped());
-        cmd.stderr(Stdio::piped());
         if let Some(path) = &self.cwd {
             cmd.current_dir(path);
         }
+        if let Some(f) = stdin {
+            cmd.stdin(f);
+        }
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+
         if let Some(pluses) = self.pluses() {
             eprintln!("{pluses} `{cmd:?} 2>&1`");
         }
@@ -301,37 +469,18 @@ impl ScriptContext {
         args: A,
         output: File,
         acceptable_exit_codes: &[i32],
-    ) -> Result<()>
+    ) -> Result<i32>
     where
         for<'t> &'t A: IntoIteratorWithBottom<&'t OsStr>,
     {
-        let mut cmd = Command::new(prog);
-        cmd.args(args.into_iter_with_bottom());
-        cmd.stdout(output);
-        if let Some(path) = &self.cwd {
-            cmd.current_dir(path);
-        }
-        if let Some(pluses) = self.pluses() {
-            eprintln!("{pluses} `{cmd:?}`2");
-        }
-
-        let mut child = cmd.spawn()?;
-        let status = child.wait()?;
-
-        if status.success() {
-            Ok(())
-        } else {
-            if let Some(code) = status.code() {
-                if acceptable_exit_codes.contains(&code) {
-                    Ok(())
-                } else {
-                    bail!("{prog:?} exited with code {code}")
-                }
-            } else {
-                let signal = status.signal();
-                bail!("{prog:?} exited via signal {signal:?}")
-            }
-        }
+        self.cmd_redirs_acceptable(
+            prog,
+            args,
+            None,
+            Some(output),
+            None,
+            acceptable_exit_codes,
+        )
     }
 
     pub fn cmd_with_stdin_from<A>(
@@ -340,37 +489,18 @@ impl ScriptContext {
         prog: &str,
         args: A,
         acceptable_exit_codes: &[i32],
-    ) -> Result<()>
+    ) -> Result<i32>
     where
         for<'t> &'t A: IntoIteratorWithBottom<&'t OsStr>,
     {
-        let mut cmd = Command::new(prog);
-        cmd.args(args.into_iter_with_bottom());
-        cmd.stdin(input);
-        if let Some(path) = &self.cwd {
-            cmd.current_dir(path);
-        }
-        if let Some(pluses) = self.pluses() {
-            eprintln!("{pluses} `{cmd:?}`2");
-        }
-
-        let mut child = cmd.spawn()?;
-        let status = child.wait()?;
-
-        if status.success() {
-            Ok(())
-        } else {
-            if let Some(code) = status.code() {
-                if acceptable_exit_codes.contains(&code) {
-                    Ok(())
-                } else {
-                    bail!("{prog:?} exited with code {code}")
-                }
-            } else {
-                let signal = status.signal();
-                bail!("{prog:?} exited via signal {signal:?}")
-            }
-        }
+        self.cmd_redirs_acceptable(
+            prog,
+            args,
+            Some(input),
+            None,
+            None,
+            acceptable_exit_codes,
+        )
     }
 
     /// Get a list of the paths to all items in `dir`, relative to

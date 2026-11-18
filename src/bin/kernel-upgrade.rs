@@ -284,6 +284,7 @@ fn run(
     let ctx = ScriptContext {
         x: Some(1),
         cwd: None,
+        output: None,
     };
 
     let worker = KernelWorker::new(

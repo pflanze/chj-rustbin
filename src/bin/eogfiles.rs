@@ -156,6 +156,7 @@ fn main() -> Result<()> {
         let ctx = ScriptContext {
             x: verbose.then_some(1),
             cwd: None,
+            output: None,
         };
 
         let mut eog_args: Vec<&OsStr> = vec![];

@@ -75,6 +75,8 @@ impl Gpg {
                 "--recv-key",
                 fingerprint,
             ],
+            None,
+            None,
             &[],
         )
     }
@@ -104,7 +106,7 @@ impl Gpg {
         ];
         let output = self
             .script_context
-            .cmd_capturing_stderr("gpg", args, &[])
+            .cmd_capturing_stderr("gpg", args, None, None, &[])
             .with_context(|| anyhow!("executing 'gpg' {args:?}"))?;
 
         if let Some(key) = restrict_to_key {
@@ -146,7 +148,7 @@ impl Gpg {
         ];
         let output = self
             .script_context
-            .cmd_capturing_stderr("gpg", args, &[])
+            .cmd_capturing_stderr("gpg", args, None, None, &[])
             .with_context(|| anyhow!("executing 'gpg' {args:?}"))?;
 
         if let Some(key) = restrict_to_key {

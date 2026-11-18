@@ -10,8 +10,8 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[derive(clap::Parser, Debug)]
 #[clap(next_line_help = true)]
-/// Wrapper around the `eog` (Eyes Of Gnome?) image viewer to show a number of
-/// files in the given order instead of sorting by path
+/// Show the differences between two Linux kernel `.config` files in an easy to
+/// read manner
 struct Args {
     /// Do not show entries that are new or disappeared when they were or are not set
     #[clap(short, long)]

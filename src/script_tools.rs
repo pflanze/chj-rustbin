@@ -509,8 +509,14 @@ impl ScriptContext {
         let mut items = self
             .resolve_path(dir)
             .read_dir()
-            .context("opening dir")?
-            .map(|item| Ok(item.context("getting item")?.path()))
+            .with_context(|| anyhow!("opening directory {dir:?}"))?
+            .map(|item| {
+                Ok(item
+                    .with_context(|| {
+                        anyhow!("getting item in directory {dir:?}")
+                    })?
+                    .path())
+            })
             .collect::<Result<Vec<PathBuf>>>()?;
         items.sort();
         Ok(items)

@@ -44,6 +44,7 @@ pub mod script_tools;
 pub mod scripting;
 pub mod sequences;
 pub mod shared_regions;
+pub mod sync;
 pub mod syntax;
 pub mod text;
 pub mod time;

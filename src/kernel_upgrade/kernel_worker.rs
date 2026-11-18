@@ -147,7 +147,7 @@ impl KernelWorker {
     }
 
     /// The version of the kernel in the directory at `linux_path()`
-    pub fn get_current_kernel(&self) -> Result<Kernel<'_>> {
+    pub fn get_current_kernel_from_makefile(&self) -> Result<Kernel<'_>> {
         Ok(Kernel {
             worker: self,
             version: KernelVersion::from_makefile_in_directory(

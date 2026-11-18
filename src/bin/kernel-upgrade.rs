@@ -299,7 +299,7 @@ fn run(
 
     let linux_path = worker.linux_path();
     let mut current_kernel = if linux_path.exists() {
-        worker.get_current_kernel()?
+        worker.get_current_kernel_from_makefile()?
     } else {
         let Some(version) = &opts.initial_linux_version else {
             Err(anyhow!(

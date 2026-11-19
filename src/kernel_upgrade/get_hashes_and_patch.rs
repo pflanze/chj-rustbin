@@ -307,13 +307,14 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     })?;
                 let patch_file_name = self.file_name();
                 let unique = chrono::Utc::now().to_string();
-                let linux_patching_path = _linux_path
-                    .add_ext(LINUX_PATCHING_EXTENSION)
-                    .context("")?
-                    .add_ext(patch_file_name)
-                    .context("")?
-                    .add_ext(unique)
-                    .context("")?;
+                let linux_patching_path = (|| {
+                    _linux_path
+                        .add_ext(LINUX_PATCHING_EXTENSION)?
+                        .add_ext(patch_file_name)?
+                        .add_ext(unique)
+                })()
+                .context("building temp path")?;
+
                 rename_with_context(&_linux_path, &linux_patching_path)?;
                 linux_dir_sync_handle
                     .sync_fs()

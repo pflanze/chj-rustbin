@@ -34,6 +34,7 @@ pub mod mystring;
 pub mod non_zero_utils;
 pub mod numbers;
 pub mod parse;
+pub mod path;
 pub mod path_file_kind;
 pub mod path_from;
 pub mod path_util;

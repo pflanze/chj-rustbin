@@ -255,10 +255,11 @@ impl FileMake {
                 let mut reason = "fresh dependencies";
                 if !needs_build {
                     if let Some(target_max_age) = target_max_age {
-                        let target_age = now.duration_since(target_modified)
-                            .context("getting elapsed time for the modification time of the target file")
-                            .map_err(MakeError::FileHandling)
-                            ?;
+                        let target_age =
+                            match now.duration_since(target_modified) {
+                                Ok(v) => v,
+                                Err(_) => Duration::from_secs(0),
+                            };
                         if target_age > target_max_age {
                             needs_build = true;
                             reason = "aged out";

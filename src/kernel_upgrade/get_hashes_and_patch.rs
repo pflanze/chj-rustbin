@@ -8,6 +8,7 @@
 use std::{
     collections::HashMap,
     ffi::{OsStr, OsString},
+    fs::remove_file,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::Arc,
@@ -270,14 +271,29 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     fn get_and_apply(
         &self,
     ) -> Result<Kernel<'worker>, MakeError<GetAndApplyError, AnyhowError>> {
+        let current_version = self
+            .worker()
+            .get_current_kernel_from_makefile()
+            .context("checking kernel version before applying patch")
+            .map_err(GetAndApplyError::Anyhow)?;
         let to_version = self.to_version();
+        let target = self
+            .stamps_base_dir()
+            .map_err(GetAndApplyError::from)?
+            .append(format!("applied-{}", to_version));
+        if current_version.version() < &to_version {
+            // Remove old touch file!
+            _ = remove_file(&target);
+        }
+
         self.fm(Action::Retrieve).make(
-            self.stamps_base_dir()
-                .map_err(GetAndApplyError::from)?
-                .append(format!("applied-{}", to_version)),
-            [self.get_checked().map_err(GetAndApplyError::GetChecked)?],
+            target,
+            [
+                self.worker().linux_path(),
+                self.get_checked().map_err(GetAndApplyError::GetChecked)?,
+            ],
             |target, dependencies| -> Result<_, AnyhowError> {
-                let [path] = dependencies;
+                let [_linux_path, path] = dependencies;
 
                 let mut xzcat: Child = Command::new("xzcat")
                     .arg(&*path)

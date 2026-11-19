@@ -12,11 +12,14 @@ use chj_rustbin::{
     easy_webget::GetToFileError,
     file_make::MakeError,
     kernel_upgrade::{
-        get_hashes_and_patch::{GetAndApplyError, GetHashesAndPatch},
+        get_hashes_and_patch::{
+            GetAndApplyError, GetHashesAndPatch, LINUX_PATCHING_EXTENSION,
+        },
         get_tar_and_unpack::GetTarAndUnpack,
         kernel_worker::{KernelWorker, KernelWorkerError, KernelWorkerOpts},
         mode::{Action, Mode},
     },
+    path::add_ext::AddExt,
     script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
     util::{
@@ -24,9 +27,10 @@ use chj_rustbin::{
         network_interface::{external_interfaces, SummarizeAs},
         num_hardware_threads::num_hardware_threads,
     },
-    utillib::into_arc_path::IntoArcPath,
+    utillib::{into_arc_path::IntoArcPath, show_list::ShowList},
 };
 use external_webget::RequestError;
+use glob::Pattern;
 use libc::uid_t;
 use nix::unistd::{getuid, Uid};
 
@@ -302,9 +306,43 @@ fn run(
         worker.get_current_kernel_from_makefile()?
     } else {
         let Some(version) = &opts.initial_linux_version else {
+            let kernel_dirs = match (|| -> Result<_> {
+                let linux_path = worker.linux_path();
+                let dir = linux_path
+                    .parent()
+                    .ok_or_else(|| anyhow!("no parent for {linux_path:?}"))?;
+                let file_name = linux_path.file_name().ok_or_else(|| {
+                    anyhow!("no file_name for {linux_path:?}")
+                })?;
+                let extended_escaped_file_name = Pattern::escape(
+                    file_name
+                        .add_ext(LINUX_PATCHING_EXTENSION)?
+                        .to_str()
+                        .ok_or_else(|| anyhow!("why?"))?,
+                );
+                let glob = format!("{}*", extended_escaped_file_name);
+                let paths = worker
+                    .script_context()
+                    .ls_paths(&dir, Some(&glob.parse()?))?;
+                Ok(format!("{:#}", ShowList(&paths)))
+            })() {
+                Ok(s) => s,
+                Err(e) => {
+                    format!("can't display linux paths: {e:#}")
+                }
+            };
+            let note = if kernel_dirs.is_empty() {
+                kernel_dirs
+            } else {
+                format!(
+                    "\nNote: there are left-over kernel dirs, \
+                     you may want to check those:\n    \
+                     {kernel_dirs}"
+                )
+            };
             Err(anyhow!(
                 "directory {linux_path:?} does not exist, please provide \
-                 the `INITIAL_LINUX_VERSION` program argument"
+                 the `INITIAL_LINUX_VERSION` program argument{note}"
             ))?
         };
         let kernel = worker.kernel_with_version(version.clone());

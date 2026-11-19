@@ -22,12 +22,16 @@ use crate::{
     easy_webget::{EasyWebget, GetToFileError},
     file_make::MakeError,
     gpg::{Gpg, GpgKeyRef},
+    io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},
     kernel_upgrade::{
         fm::Fm, kernel::Kernel, kernel_worker::KernelWorker, mode::Action,
     },
+    path::add_ext::AddExt,
     scripting::linux::kernel_version::KernelVersion,
     util::{anyhow::AnyhowError, link_ops::link_rename},
 };
+
+pub const LINUX_PATCHING_EXTENSION: &str = "patching";
 
 /// Map a relative path to the SHA-256 hash hex string
 pub struct PathFileHashes(pub(crate) HashMap<OsString, BString>);
@@ -295,6 +299,26 @@ pub trait GetHashesAndPatch<'worker>: Fm {
             |target, dependencies| -> Result<_, AnyhowError> {
                 let [_linux_path, path] = dependencies;
 
+                // Temporarily rename directory while patching to
+                // guarantee atomicity
+                let linux_dir_sync_handle = SyncFsHandle::open(&_linux_path)
+                    .with_context(|| {
+                        anyhow!("opening synchronizer for {_linux_path:?}")
+                    })?;
+                let patch_file_name = self.file_name();
+                let unique = chrono::Utc::now().to_string();
+                let linux_patching_path = _linux_path
+                    .add_ext(LINUX_PATCHING_EXTENSION)
+                    .context("")?
+                    .add_ext(patch_file_name)
+                    .context("")?
+                    .add_ext(unique)
+                    .context("")?;
+                rename_with_context(&_linux_path, &linux_patching_path)?;
+                linux_dir_sync_handle
+                    .sync_fs()
+                    .context("synchronizing directory rename")?;
+
                 let mut xzcat: Child = Command::new("xzcat")
                     .arg(&*path)
                     .stdout(Stdio::piped())
@@ -305,7 +329,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
 
                 let mut patch: Child = Command::new("patch")
                     .arg("-p1")
-                    .current_dir(self.worker().linux_path())
+                    .current_dir(&linux_patching_path)
                     .stdin(inp)
                     .spawn()
                     .context("starting 'patch'")?;
@@ -326,6 +350,11 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         errors.join(", ")
                     ))?;
                 }
+
+                linux_dir_sync_handle
+                    .sync_fs()
+                    .context("synchronizing application of patch files")?;
+                rename_with_context(&linux_patching_path, &_linux_path)?;
 
                 self.worker()
                     .script_context()

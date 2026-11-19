@@ -124,7 +124,7 @@ where
     pub use_existing_target_on_error: bool,
     /// If given, and `target` exists and newer than its dependencies,
     /// but is older than the given duration, `action` is run anyway.
-    pub max_age: Option<Duration>,
+    pub target_max_age: Option<Duration>,
     /// The path to create or update (could hold more data than just
     /// the path, as long as `AsRef<Path>` is implemented). Can be a
     /// directory, but symlinks are not accepted.
@@ -167,7 +167,7 @@ impl FileMake {
     {
         let Make {
             use_existing_target_on_error,
-            max_age,
+            target_max_age,
             target,
             dependencies,
             action,
@@ -252,12 +252,12 @@ impl FileMake {
 
                 let mut reason = "fresh dependencies";
                 if !needs_build {
-                    if let Some(max_age) = max_age {
-                        let age = target_modified.elapsed()
+                    if let Some(target_max_age) = target_max_age {
+                        let target_age = target_modified.elapsed()
                             .context("getting elapsed time for the modification time of the target file")
                             .map_err(MakeError::FileHandling)
                             ?;
-                        if age > max_age {
+                        if target_age > target_max_age {
                             needs_build = true;
                             reason = "aged out";
                         }
@@ -302,7 +302,7 @@ impl FileMake {
     {
         self.run(Make {
             use_existing_target_on_error: Default::default(),
-            max_age: Default::default(),
+            target_max_age: Default::default(),
             target,
             dependencies,
             action,

@@ -2,7 +2,7 @@ use std::{
     borrow::Cow,
     ffi::OsStr,
     fmt::{Arguments, Debug},
-    fs::File,
+    fs::{DirEntry, File},
     io::{stderr, Read, StderrLock, Write},
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
@@ -14,6 +14,7 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use bstr::BString;
 use cj_path_util::path_util::AppendToPath;
+pub use glob::Pattern;
 use maybe_expand_tilde::{let_path_expand_tilde, MaybeExpandTilde};
 
 use crate::{
@@ -504,19 +505,46 @@ impl ScriptContext {
     }
 
     /// Get a list of the paths to all items in `dir`, relative to
-    /// `self.cwd` if any, sorted by path
-    pub fn ls_paths(&self, dir: &Path) -> Result<Vec<PathBuf>> {
+    /// `self.cwd` if any, sorted by path.
+    ///
+    /// If `pattern` is provided, only returns those items whose file
+    /// names match the pattern, and drops all names which are not
+    /// UTF-8! `Pattern` is from the `glob` crate and re-exported.
+    pub fn ls_paths(
+        &self,
+        dir: &Path,
+        pattern: Option<&Pattern>,
+    ) -> Result<Vec<PathBuf>> {
         let mut items = self
             .resolve_path(dir)
             .read_dir()
             .with_context(|| anyhow!("opening directory {dir:?}"))?
-            .map(|item| {
-                Ok(item
-                    .with_context(|| {
-                        anyhow!("getting item in directory {dir:?}")
-                    })?
-                    .path())
-            })
+            .filter_map(
+                |item: Result<DirEntry, _>| -> Option<Result<PathBuf>> {
+                    (|| -> Result<Option<PathBuf>> {
+                        let item: DirEntry = item.with_context(|| {
+                            anyhow!("getting item in directory {dir:?}")
+                        })?;
+                        let path = item.path();
+                        if let Some(p) = pattern {
+                            let file_name = path
+                                .file_name()
+                                .expect("item path must contain a file name");
+                            // ^ item.file_name() is not an option, too (but
+                            // allocates, hence take it from path)
+                            if let Some(file_name) = file_name.to_str() {
+                                if p.matches(file_name) {
+                                    return Ok(Some(path));
+                                }
+                            }
+                            Ok(None)
+                        } else {
+                            Ok(Some(path))
+                        }
+                    })()
+                    .transpose()
+                },
+            )
             .collect::<Result<Vec<PathBuf>>>()?;
         items.sort();
         Ok(items)

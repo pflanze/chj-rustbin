@@ -207,7 +207,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
                     ["x"],
                     &[],
                 )?;
-                let paths = ctx.ls_paths(tmpdir.path())?;
+                let paths = ctx.ls_paths(tmpdir.path(), None)?;
                 match paths.as_slice() {
                     [linux_dir] => {
                         rename(linux_dir, &target).with_context(|| {

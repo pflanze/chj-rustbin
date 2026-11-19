@@ -4,7 +4,7 @@ use std::{
     io::ErrorKind,
     path::Path,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use anyhow::{anyhow, Context};
@@ -173,6 +173,8 @@ impl FileMake {
             action,
         } = make;
 
+        let now = SystemTime::now();
+
         let target_ref = target.as_ref();
         let build = |target_exists, reason| {
             match self.mode {
@@ -253,7 +255,7 @@ impl FileMake {
                 let mut reason = "fresh dependencies";
                 if !needs_build {
                     if let Some(target_max_age) = target_max_age {
-                        let target_age = target_modified.elapsed()
+                        let target_age = now.duration_since(target_modified)
                             .context("getting elapsed time for the modification time of the target file")
                             .map_err(MakeError::FileHandling)
                             ?;

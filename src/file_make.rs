@@ -1,13 +1,20 @@
 //! A make system (file-based like `make`) for use within Rust programs
 
+pub mod min_age;
+
 use std::{
     io::ErrorKind,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, SystemTime},
 };
 
-use anyhow::{anyhow, Context};
+use anyhow::{anyhow, Context, Result};
+
+use crate::{
+    file_make::min_age::{MinAge, WithMinAge},
+    utillib::show_list::ShowList,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum MakeError<DependencyError, BuildError>
@@ -23,6 +30,8 @@ where
     FileHandling(anyhow::Error),
     #[error("target {0:?} is missing and building is disabled")]
     Missing(Box<Path>),
+    #[error("cooldown: dependencies are not old enough:\n    {:#}", ShowList(.0))]
+    NotOldEnough(Vec<PathBuf>),
 }
 
 // Conflicting implementation:
@@ -60,6 +69,7 @@ where
             }
             MakeError::FileHandling(e) => MakeError::FileHandling(e),
             MakeError::Missing(path) => MakeError::Missing(path),
+            MakeError::NotOldEnough(paths) => MakeError::NotOldEnough(paths),
         }
     }
 }
@@ -67,31 +77,43 @@ where
 // XX there is also `trait IntoIteratorWithBottom` now, but it seems
 // problematic enough that I won't change this code yet.
 pub trait IntoPathIterator {
-    fn into_path_iterator(&self) -> impl Iterator<Item = &Path>;
+    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>>;
 }
 
-impl<P: AsRef<Path>> IntoPathIterator for &[P] {
-    fn into_path_iterator(&self) -> impl Iterator<Item = &Path> {
-        self.iter().map(|p| p.as_ref())
+impl<P: AsRef<Path> + MinAge> IntoPathIterator for &[P] {
+    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
+        self.iter().map(|p| WithMinAge {
+            min_age: p.min_age(),
+            dependency: p.as_ref(),
+        })
     }
 }
 
-impl<P: AsRef<Path>> IntoPathIterator for Vec<P> {
-    fn into_path_iterator(&self) -> impl Iterator<Item = &Path> {
-        self.iter().map(|p| p.as_ref())
+impl<P: AsRef<Path> + MinAge> IntoPathIterator for Vec<P> {
+    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
+        self.iter().map(|p| WithMinAge {
+            min_age: p.min_age(),
+            dependency: p.as_ref(),
+        })
     }
 }
 
-impl<const N: usize, P: AsRef<Path>> IntoPathIterator for [P; N] {
-    fn into_path_iterator(&self) -> impl Iterator<Item = &Path> {
-        self.iter().map(|p| p.as_ref())
+impl<const N: usize, P: AsRef<Path> + MinAge> IntoPathIterator for [P; N] {
+    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
+        self.iter().map(|p| WithMinAge {
+            min_age: p.min_age(),
+            dependency: p.as_ref(),
+        })
     }
 }
 
 impl IntoPathIterator for () {
-    fn into_path_iterator(&self) -> impl Iterator<Item = &Path> {
+    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
         let paths: &'static [&'static Path] = &[];
-        paths.iter().copied()
+        paths.iter().map(|p| WithMinAge {
+            min_age: p.min_age(),
+            dependency: p.as_ref(),
+        })
     }
 }
 
@@ -125,6 +147,13 @@ where
     /// If given, and `target` exists and newer than its dependencies,
     /// but is older than the given duration, `action` is run anyway.
     pub target_max_age: Option<Duration>,
+    /// If given and a build would be needed, instead return
+    /// `Err(MakeError::NotOldEnough)` if any of the dependencies does
+    /// not reach at least the specified age (cool down period). Note
+    /// that a duration value of 0 is not the same as `None`: given
+    /// duration 0, files with modification time in the future are not
+    /// accepted.
+    pub dependency_min_age: Option<Duration>,
     /// The path to create or update (could hold more data than just
     /// the path, as long as `AsRef<Path>` is implemented). Can be a
     /// directory, but symlinks are not accepted.
@@ -168,6 +197,7 @@ impl FileMake {
         let Make {
             use_existing_target_on_error,
             target_max_age,
+            dependency_min_age,
             target,
             dependencies,
             action,
@@ -176,7 +206,14 @@ impl FileMake {
         let now = SystemTime::now();
 
         let target_ref = target.as_ref();
-        let build = |target_exists, reason| {
+        let build = |target_exists: bool,
+                     reason: &str,
+                     need_cooling_down: Vec<PathBuf>| {
+            // Report cooling down over missing, OK?
+            if !need_cooling_down.is_empty() {
+                Err(MakeError::NotOldEnough(need_cooling_down))?
+            }
+
             match self.mode {
                 FileMakeMode::Build => (),
                 FileMakeMode::ReportMissing => {
@@ -219,38 +256,16 @@ impl FileMake {
                     })
                     .map_err(MakeError::FileHandling)?;
 
-                let mut needs_build = false;
-
-                for dependency in dependencies.into_path_iterator() {
-                    let dependency_metadata = dependency
-                        .metadata()
-                        .with_context(|| {
-                            anyhow!(
-                            "can't get metadata of dependency {dependency:?}"
-                        )
-                        })
-                        .map_err(MakeError::FileHandling)?;
-                    if dependency_metadata.is_symlink() {
-                        Err(MakeError::FileHandling(anyhow!(
-                        "dependency path exists but is a symlink: {dependency:?}"
-                    )))?
-                    }
-                    let dependency_modified = dependency_metadata
-                    .modified()
-                    .with_context(|| {
-                        anyhow!(
-                            "getting modified time for dependency {dependency:?}"
-                        )
-                    })
-                    .map_err(MakeError::FileHandling)?;
-                    // Do not use `>=` as that fails when hard-linking (or
-                    // cp -a) files, them having identical mtime. Be
-                    // careful, though, overwrites to the dependency would
-                    // also update the target!
-                    if dependency_modified > target_modified {
-                        needs_build = true;
-                    }
-                }
+                let DependenciesResult {
+                    mut needs_build,
+                    need_cooling_down,
+                } = check_dependencies(
+                    &dependencies,
+                    dependency_min_age,
+                    now,
+                    Some(target_modified),
+                )
+                .map_err(MakeError::FileHandling)?;
 
                 let mut reason = "fresh dependencies";
                 if !needs_build {
@@ -268,13 +283,25 @@ impl FileMake {
                 }
 
                 if needs_build {
-                    build(true, reason)?;
+                    build(true, reason, need_cooling_down)?;
                 } else {
                     eprintln!("target {target_ref:?} is up to date");
                 }
             }
             Err(e) => match e.kind() {
-                ErrorKind::NotFound => build(false, "does not exist yet")?,
+                ErrorKind::NotFound => {
+                    let DependenciesResult {
+                        needs_build: _,
+                        need_cooling_down,
+                    } = check_dependencies(
+                        &dependencies,
+                        dependency_min_age,
+                        now,
+                        None,
+                    )
+                    .map_err(MakeError::FileHandling)?;
+                    build(false, "does not exist yet", need_cooling_down)?;
+                }
                 _ => Err(e)
                     .with_context(|| {
                         anyhow!("getting metadata for {target_ref:?}")
@@ -306,9 +333,73 @@ impl FileMake {
         self.run(Make {
             use_existing_target_on_error: Default::default(),
             target_max_age: Default::default(),
+            dependency_min_age: Default::default(),
             target,
             dependencies,
             action,
         })
     }
+}
+
+struct DependenciesResult {
+    needs_build: bool,
+    need_cooling_down: Vec<PathBuf>,
+}
+
+fn check_dependencies<Dependencies>(
+    dependencies: &Dependencies,
+    dependency_min_age: Option<Duration>,
+    now: SystemTime,
+    target_modified: Option<SystemTime>,
+) -> Result<DependenciesResult>
+where
+    Dependencies: IntoPathIterator,
+{
+    let mut needs_build = false;
+    let mut need_cooling_down = Vec::new();
+
+    for WithMinAge {
+        min_age,
+        dependency,
+    } in dependencies.into_path_iterator()
+    {
+        let dependency_metadata = dependency.metadata().with_context(|| {
+            anyhow!("can't get metadata of dependency {dependency:?}")
+        })?;
+        if dependency_metadata.is_symlink() {
+            Err(anyhow!(
+                "dependency path exists but is a symlink: {dependency:?}"
+            ))?
+        }
+        let dependency_modified =
+            dependency_metadata.modified().with_context(|| {
+                anyhow!("getting modified time for dependency {dependency:?}")
+            })?;
+        if let Some(target_modified) = target_modified {
+            // Do not use `>=` as that fails when hard-linking (or
+            // cp -a) files, them having identical mtime. Be
+            // careful, though, overwrites to the dependency would
+            // also update the target!
+            if dependency_modified > target_modified {
+                needs_build = true;
+            }
+        }
+
+        if let Some(min_age) = min_age.or(dependency_min_age) {
+            match now.duration_since(dependency_modified) {
+                Ok(dependency_age) => {
+                    if dependency_age < min_age {
+                        need_cooling_down.push(dependency.to_owned());
+                    }
+                }
+                Err(_) => {
+                    need_cooling_down.push(dependency.to_owned());
+                }
+            }
+        }
+    }
+    Ok(DependenciesResult {
+        needs_build,
+        need_cooling_down,
+    })
 }

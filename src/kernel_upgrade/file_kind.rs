@@ -10,6 +10,8 @@ use std::{
 
 use derive_more::Deref;
 
+use crate::impl_min_age_none;
+
 pub trait FileKind {
     const SUFFIX: &str;
 }
@@ -57,6 +59,8 @@ def_file_kind! {
     FileKindSignature,
     "tar.sign"
 }
+
+impl_min_age_none! {{<T: FileKind>} FilePath<T>}
 
 #[derive(Debug, Deref)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);

@@ -79,6 +79,12 @@ macro_rules! def_subdirs {
                 }
                 Ok(())
             }
+
+            $pub fn new_create(base_dir: std::sync::Arc<std::path::Path>) -> anyhow::Result<Self> {
+                let this = Self::new(base_dir);
+                this.create_dirs_if_not_exist()?;
+                Ok(this)
+            }
         }
     }
 }

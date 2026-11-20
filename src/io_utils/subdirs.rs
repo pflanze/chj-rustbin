@@ -53,12 +53,12 @@ macro_rules! def_subdirs {
 
         #[derive(Debug)]
         $pub struct $T {
-            base_dir: std::path::PathBuf,
+            base_dir: std::sync::Arc<std::path::Path>,
             subdirs: Vec<std::sync::Arc<std::path::Path>>,
         }
 
         impl $T {
-            $pub fn new(base_dir: std::path::PathBuf) -> Self {
+            $pub fn new(base_dir: std::sync::Arc<std::path::Path>) -> Self {
                 use cj_path_util::path_util::AppendToPath;
 
                 let mut $this = Self {

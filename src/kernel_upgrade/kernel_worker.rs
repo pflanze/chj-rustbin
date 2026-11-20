@@ -4,6 +4,7 @@ use std::{
     os::fd::AsRawFd,
     path::{Path, PathBuf},
     str::FromStr,
+    sync::Arc,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -68,7 +69,7 @@ impl KernelWorker {
     /// `Err(KernelWorkerError::Locked)` is returned, otherwise prints
     /// a message to stderr and waits for the lock to be release.
     pub fn new(
-        base_dir: PathBuf,
+        base_dir: Arc<Path>,
         KernelWorkerOpts {
             skip_if_locked,
             refuse_lock_file_creation,

@@ -292,7 +292,7 @@ fn run(
     };
 
     let worker = KernelWorker::new(
-        opts.base_dir.clone(),
+        (&opts.base_dir).into_arc_path(),
         KernelWorkerOpts {
             skip_if_locked: opts.skip_if_locked,
             refuse_lock_file_creation: !opts.mode.allow_lock_file_creation(),

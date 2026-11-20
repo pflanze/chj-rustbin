@@ -30,7 +30,7 @@ macro_rules! def_subdirs {
     { { $pub:vis }; { $subdir:ident, $($rest:tt)* };
         $T:ident, $i:expr, $this:ident, { $($init:tt)* }
     } =>  {
-        impl Dirs {
+        impl $T {
             $pub fn $subdir(&self) -> &std::sync::Arc<std::path::Path> {
                 &self.subdirs[$i]
             }

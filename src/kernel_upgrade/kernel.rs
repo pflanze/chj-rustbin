@@ -72,13 +72,13 @@ impl<'worker> Kernel<'worker> {
 
     fn build_stamp_path(&self) -> PathBuf {
         self.build_dirs()
-            .stamp()
+            .build_stamp()
             .append(format!("build-{}", self.version))
     }
 
     fn install_stamp_path(&self) -> PathBuf {
         self.build_dirs()
-            .stamp()
+            .build_stamp()
             .append(format!("install-{}", self.version))
     }
 

@@ -39,10 +39,29 @@ def_subdirs! {MainDirs => tars, incr_patches, build}
 // instance can be held by the same persistent owner (KernelWorker),
 // OK?
 
-def_subdirs! {pub TarsDirs => files}
-def_subdirs! {pub IncrPatchesDirs => files, hashes, stamp}
-// This also contains a "linux" subdir and "linux.$suffix" as temporary places
-def_subdirs! {pub BuildDirs => configs, stamp}
+def_subdirs! {pub TarsDirs =>
+              // Downloaded tar.xz files and their signatures
+              files,
+}
+
+def_subdirs! {pub IncrPatchesDirs =>
+              // Downloaded patch files
+              files,
+              // The files in `hashes` are replaced with newer files
+              // as newer files above are downloaded
+              hashes,
+              // Patch versions applied to the linux dir
+              applied_stamp,
+}
+
+// The build dir also dynamically contains a "linux" subdir and
+// "linux.$suffix" as temporary places
+def_subdirs! {pub BuildDirs =>
+              // .config files
+              configs,
+              // Stamp for corresponding kernel being built
+              build_stamp,
+}
 
 #[derive(Debug)]
 pub struct KernelWorker {

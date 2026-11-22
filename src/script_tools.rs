@@ -13,12 +13,14 @@ use std::{
 use anyhow::{anyhow, bail, Context, Result};
 
 use bstr::BString;
-use cj_path_util::path_util::AppendToPath;
+use cj_path_util::{
+    path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
+};
 pub use glob::Pattern;
 use maybe_expand_tilde::{let_path_expand_tilde, MaybeExpandTilde};
 
 use crate::{
-    io::unix::file_with_debug::FileWithDebug,
+    io::unix::{file_with_debug::FileWithDebug, sync_fs::SyncFs},
     util::into_iterator_with_bottom::IntoIteratorWithBottom,
     utillib::into_arc_path::IntoArcPath,
 };
@@ -553,12 +555,30 @@ impl ScriptContext {
     /// Create the file at `path` (relative to `self.cwd` if any) or
     /// update its modification time if it exists.
     ///
+    /// It does that by create then rename (which is necessary for the
+    /// sync approach described in the next sentence).
+    ///
+    /// Does a filesystem sync for the filesystem onto which the touch
+    /// file is written, to guarantee that the files which this is
+    /// making a stamp for are synchronized before the stamp is
+    /// written. This is currently (and currently makes this whole
+    /// module) Linux only.
+    ///
     /// Careful: gives an error for directories. Follows symlinks. Currently only
     /// manually tested, only on Linux.
     pub fn touch<'t>(&self, path: impl MaybeExpandTilde<'t>) -> Result<()> {
         let_path_expand_tilde!(path);
         let path = self.resolve_path(&path);
-        File::create(&path).with_context(|| anyhow!("touch {path:?}"))?;
+        let (tmp, file) = unbuffered_temp_file_for(path.clone(), None)
+            .context("creating touch stamp file")?
+            .into_constituents();
+        file.sync_fs().with_context(|| {
+            anyhow!(
+                "synchronizing to disk while creating \
+                 touch stamp file {path:?}"
+            )
+        })?;
+        tmp.persist().context("creating touch stamp file")?;
         Ok(())
     }
 }

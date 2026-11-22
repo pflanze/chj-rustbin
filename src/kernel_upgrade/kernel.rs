@@ -188,16 +188,16 @@ impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
         self.worker
     }
 
-    fn download_dir(&self) -> Result<Arc<Path>> {
-        Ok(self.worker().tars_dirs().files().clone())
+    fn download_dir(&self) -> &Arc<Path> {
+        self.worker().tars_dirs().files()
     }
 
     fn remote_base_url(&self) -> String {
         self.kernel_directory_url()
     }
 
-    fn target_directory_path(&self) -> Result<PathBuf> {
-        Ok(self.worker.linux_path())
+    fn working_directory_path(&self) -> PathBuf {
+        self.worker.linux_path()
     }
 
     fn file_name<T: FileKind>(&self) -> FileName<T> {

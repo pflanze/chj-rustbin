@@ -9,6 +9,7 @@
 //! some linux-specific assumptions here.)
 
 use std::{
+    convert::Infallible,
     fs::{remove_file, rename, File},
     path::{Path, PathBuf},
     sync::Arc,
@@ -40,21 +41,21 @@ pub trait GetTarAndUnpack<'worker>: Fm {
 
     fn worker(&self) -> &'worker KernelWorker;
 
-    /// Must create the directory if it doesn't exist
-    fn download_dir(&self) -> Result<Arc<Path>>;
+    /// Where the tar and signature files should be downloaded to
+    fn download_dir(&self) -> &Arc<Path>;
 
     /// Should end in "/"
     fn remote_base_url(&self) -> String;
 
-    /// Must create the *parent* directory if it doesn't exist
-    fn target_directory_path(&self) -> Result<PathBuf>;
+    /// The directory where the unpacked source code should live
+    fn working_directory_path(&self) -> PathBuf;
 
     fn file_name<T: FileKind>(&self) -> FileName<T>;
 
     // -----------------------------------------------------------------------------
 
-    fn file_path<T: FileKind>(&self) -> Result<FilePath<T>> {
-        Ok(self.download_dir()?.append(&*self.file_name::<T>()).into())
+    fn file_path<T: FileKind>(&self) -> FilePath<T> {
+        self.download_dir().append(&*self.file_name::<T>()).into()
     }
 
     fn url<T: FileKind>(&self) -> String {
@@ -66,11 +67,10 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         &self,
     ) -> Result<
         FilePath<FileKindSignature>,
-        MakeError<AnyhowError, GetToFileError>,
+        MakeError<Infallible, GetToFileError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindSignature>()
-                .map_err(|e| MakeError::Dependency(AnyhowError(e)))?,
+            self.file_path::<FileKindSignature>(),
             (),
             |target, ()| {
                 self.worker()
@@ -85,11 +85,10 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         &self,
     ) -> Result<
         FilePath<FileKindTarXzUnchecked>,
-        MakeError<AnyhowError, GetToFileError>,
+        MakeError<Infallible, GetToFileError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindTarXzUnchecked>()
-                .map_err(AnyhowError)?,
+            self.file_path::<FileKindTarXzUnchecked>(),
             (),
             |target, ()| {
                 self.worker()
@@ -104,11 +103,10 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         &self,
     ) -> Result<
         FilePath<FileKindTarUnchecked>,
-        MakeError<MakeError<AnyhowError, GetToFileError>, AnyhowError>,
+        MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindTarUnchecked>()
-                .map_err(|e| MakeError::Dependency(AnyhowError(e)))?,
+            self.file_path::<FileKindTarUnchecked>(),
             [self.get_compressed()?],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [compressed_path] = dependencies;
@@ -136,13 +134,11 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         &self,
     ) -> Result<
         FilePath<FileKindTarChecked>,
-        MakeError<MakeError<AnyhowError, GetToFileError>, AnyhowError>,
+        MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindTarChecked>().map_err(|e| {
-                MakeError::Dependency(MakeError::Dependency(AnyhowError(e)))
-            })?,
-            [self.get_signature()?.as_ref()],
+            self.file_path::<FileKindTarChecked>(),
+            [self.get_signature()?],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [signature_path] = dependencies;
 
@@ -179,9 +175,9 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     /// downloading/verifying/unpacking a snapshot if missing
     fn get_unpacked(
         &self,
-    ) -> Result<PathBuf, MakeError<AnyhowError, AnyhowError>> {
+    ) -> Result<PathBuf, MakeError<Infallible, AnyhowError>> {
         self.fm(Action::Retrieve).make(
-            self.target_directory_path().map_err(AnyhowError)?,
+            self.working_directory_path(),
             (),
             |target, ()| -> Result<(), AnyhowError> {
                 let ctx = self.worker().script_context();

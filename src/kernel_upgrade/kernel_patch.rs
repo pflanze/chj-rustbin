@@ -1,12 +1,8 @@
 use std::{borrow::Cow, path::Path, sync::Arc};
 
-use anyhow::Result;
-use cj_path_util::path_util::AppendToPath;
-
 use crate::{
     file_make::FileMake,
     gpg::{GpgKeyRef, KeyType},
-    io_utils::dirs::create_dir_if_not_exists,
     kernel_upgrade::{
         fm::Fm, get_hashes_and_patch::GetHashesAndPatch, kernel::Kernel,
         kernel_worker::KernelWorker, mode::Action,
@@ -56,22 +52,16 @@ impl<'worker> GetHashesAndPatch<'worker> for KernelPatch<'worker> {
         self.the_from_version_kernel().kernel_directory_url() + "incr/"
     }
 
-    fn hashes_base_dir(&self) -> Result<Arc<Path>> {
-        let path = self.worker().dirs().hashes().append("incr");
-        create_dir_if_not_exists(&path)?;
-        Ok(path.into())
+    fn hashes_base_dir(&self) -> &Arc<Path> {
+        self.worker().incr_patches_dirs().hashes()
     }
 
-    fn patches_base_dir(&self) -> Result<Arc<Path>> {
-        let path = self.worker().dirs().patches().append("incr");
-        create_dir_if_not_exists(&path)?;
-        Ok(path.into())
+    fn patches_base_dir(&self) -> &Arc<Path> {
+        self.worker().incr_patches_dirs().files()
     }
 
-    fn stamps_base_dir(&self) -> Result<Arc<Path>> {
-        let path = self.worker().dirs().stamps().append("incr");
-        create_dir_if_not_exists(&path)?;
-        Ok(path.into())
+    fn stamps_base_dir(&self) -> &Arc<Path> {
+        self.worker().incr_patches_dirs().stamp()
     }
 
     fn from_version(&self) -> &KernelVersion {

@@ -7,6 +7,7 @@
 
 use std::{
     collections::HashMap,
+    convert::Infallible,
     ffi::{OsStr, OsString},
     fs::remove_file,
     path::{Path, PathBuf},
@@ -40,7 +41,7 @@ pub struct PathFileHashes(pub(crate) HashMap<OsString, BString>);
 pub enum GetAndApplyError {
     #[error("{0:#}")]
     GetChecked(
-        #[from] MakeError<MakeError<AnyhowError, GetToFileError>, AnyhowError>,
+        #[from] MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
     ),
     #[error("{0:#}")]
     Anyhow(#[from] anyhow::Error),
@@ -62,14 +63,11 @@ pub trait GetHashesAndPatch<'worker>: Fm {
 
     fn to_version(&self) -> KernelVersion;
 
-    /// Must create the directory if it doesn't exist
-    fn hashes_base_dir(&self) -> Result<Arc<Path>>;
+    fn hashes_base_dir(&self) -> &Arc<Path>;
 
-    /// Must create the directory if it doesn't exist
-    fn patches_base_dir(&self) -> Result<Arc<Path>>;
+    fn patches_base_dir(&self) -> &Arc<Path>;
 
-    /// Must create the directory if it doesn't exist
-    fn stamps_base_dir(&self) -> Result<Arc<Path>>;
+    fn stamps_base_dir(&self) -> &Arc<Path>;
 
     /// Should end in "/"
     fn hashes_and_patches_base_url(&self) -> String;
@@ -91,9 +89,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         newer_than_paths: &[&Path],
     ) -> Result<PathBuf, MakeError<AnyhowError, GetToFileError>> {
         self.fm(Action::Retrieve).make(
-            self.hashes_base_dir()
-                .map_err(AnyhowError)?
-                .append("sha256sums.asc"),
+            self.hashes_base_dir().append("sha256sums.asc"),
             newer_than_paths,
             |target, _| {
                 self.worker()
@@ -104,10 +100,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     }
 
     fn get_gpg_key_touch_file(&self) -> Result<PathBuf> {
-        Ok(self
-            .hashes_base_dir()
-            .map_err(AnyhowError)?
-            .append(".get_gpg_key"))
+        Ok(self.hashes_base_dir().append(".get_gpg_key"))
     }
 
     /// Verifies the signature of the hashes list file via gpg
@@ -116,9 +109,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         newer_than_paths: &[&Path],
     ) -> Result<PathBuf, MakeError<AnyhowError, AnyhowError>> {
         self.fm(Action::Retrieve).make(
-            self.hashes_base_dir()
-                .map_err(AnyhowError)?
-                .append("sha256sums"),
+            self.hashes_base_dir().append("sha256sums"),
             [
                 self.get_hashes_asc(newer_than_paths)
                     .map_err(anyhow::Error::from)
@@ -190,8 +181,8 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         Ok(PathFileHashes(table))
     }
 
-    fn file_path(&self) -> Result<PathBuf> {
-        Ok(self.patches_base_dir()?.append(self.file_name()))
+    fn file_path(&self) -> PathBuf {
+        self.patches_base_dir().append(self.file_name())
     }
 
     fn url(&self) -> String {
@@ -201,9 +192,9 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     /// Fetch or local file if present
     fn get_unchecked(
         &self,
-    ) -> Result<PathBuf, MakeError<AnyhowError, GetToFileError>> {
+    ) -> Result<PathBuf, MakeError<Infallible, GetToFileError>> {
         self.fm(Action::Retrieve).make(
-            add_extension(self.file_path().map_err(AnyhowError)?, "-unchecked")
+            add_extension(self.file_path(), "-unchecked")
                 .expect("file_path is non-empty"),
             (),
             |target, ()| {
@@ -216,12 +207,10 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         &self,
     ) -> Result<
         PathBuf,
-        MakeError<MakeError<AnyhowError, GetToFileError>, AnyhowError>,
+        MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path()
-                .map_err(AnyhowError)
-                .map_err(MakeError::Dependency)?,
+            self.file_path(),
             [self.get_unchecked()?],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [source] = dependencies;
@@ -283,7 +272,6 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         let to_version = self.to_version();
         let target = self
             .stamps_base_dir()
-            .map_err(GetAndApplyError::from)?
             .append(format!("applied-{}", to_version));
         if current_version.version() < &to_version {
             // Remove old touch file!

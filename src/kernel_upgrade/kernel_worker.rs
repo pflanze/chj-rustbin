@@ -28,14 +28,31 @@ use crate::{
 };
 use external_webget::WebGet;
 
-def_subdirs! {pub Dirs => kernels, hashes, patches, configs, stamps}
+// Each "subsystem" gets their own subdirectory.
+//
+// Stamp dirs are each subsystem's own responsibility (i.e. they
+// should make a subdir of their subdir on their own). Installation
+// shall be part of build (and perhaps share the same stamp dir), OK?
+def_subdirs! {MainDirs => tars, incr_patches, build}
+
+// But define those subsystem dir compounds here, too, so that their
+// instance can be held by the same persistent owner (KernelWorker),
+// OK?
+
+def_subdirs! {pub TarsDirs => files}
+def_subdirs! {pub IncrPatchesDirs => files, hashes, stamp}
+// This also contains a "linux" subdir and "linux.$suffix" as temporary places
+def_subdirs! {pub BuildDirs => configs, stamp}
 
 #[derive(Debug)]
 pub struct KernelWorker {
     webget: WebGet,
     mode: Mode,
     script_context: ScriptContext,
-    dirs: Dirs,
+    main_dirs: MainDirs,
+    tars_dirs: TarsDirs,
+    incr_patches_dirs: IncrPatchesDirs,
+    build_dirs: BuildDirs,
     _locked_file: File,
 }
 
@@ -79,8 +96,11 @@ impl KernelWorker {
     ) -> Result<Self, KernelWorkerError> {
         let lock_path = (&base_dir).append(".kernel-upgrade.flock");
 
-        let dirs = Dirs::new(base_dir);
-        dirs.create_dirs_if_not_exist()?;
+        let main_dirs = MainDirs::new_create(base_dir)?;
+        let tars_dirs = TarsDirs::new_create(main_dirs.tars().clone())?;
+        let incr_patches_dirs =
+            IncrPatchesDirs::new_create(main_dirs.incr_patches().clone())?;
+        let build_dirs = BuildDirs::new_create(main_dirs.build().clone())?;
 
         let _locked_file = if refuse_lock_file_creation {
             // flock works fine on read-only files, even with
@@ -117,20 +137,31 @@ impl KernelWorker {
         }
 
         Ok(Self {
-            dirs,
             _locked_file,
             webget: WebGet::auto_choose()?,
             mode,
             script_context,
+            main_dirs,
+            tars_dirs,
+            incr_patches_dirs,
+            build_dirs,
         })
     }
 
     pub fn webget(&self) -> &WebGet {
         &self.webget
     }
-    pub fn dirs(&self) -> &Dirs {
-        &self.dirs
+
+    pub fn tars_dirs(&self) -> &TarsDirs {
+        &self.tars_dirs
     }
+    pub fn incr_patches_dirs(&self) -> &IncrPatchesDirs {
+        &self.incr_patches_dirs
+    }
+    pub fn build_dirs(&self) -> &BuildDirs {
+        &self.build_dirs
+    }
+
     pub fn script_context(&self) -> &ScriptContext {
         &self.script_context
     }
@@ -139,12 +170,14 @@ impl KernelWorker {
     }
 
     pub fn base_dir(&self) -> &Path {
-        &self.dirs.base_dir
+        &self.main_dirs.base_dir
     }
 
     /// Path to the linux source and build directory
+    // Really needed *here* vs. in the proper subsystem? Actually in
+    // quite a few places, messy?
     pub fn linux_path(&self) -> PathBuf {
-        (&self.dirs.base_dir).append("linux")
+        self.main_dirs.build().append("linux")
     }
 
     /// The version of the kernel in the directory at `linux_path()`

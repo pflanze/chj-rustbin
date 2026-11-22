@@ -17,12 +17,11 @@ use crate::{
         fm::Fm,
         get_tar_and_unpack::GetTarAndUnpack,
         kernel_patch::KernelPatch,
-        kernel_worker::KernelWorker,
+        kernel_worker::{BuildDirs, KernelWorker},
         mode::Action,
     },
     scripting::linux::kernel_version::KernelVersion,
     util::anyhow::AnyhowError,
-    utillib::into_arc_path::IntoArcPath,
 };
 
 const KERNEL_TAR_KEY: GpgKeyRef = GpgKeyRef {
@@ -67,9 +66,25 @@ impl<'worker> Kernel<'worker> {
         )
     }
 
+    fn build_dirs(&self) -> &BuildDirs {
+        self.worker.build_dirs()
+    }
+
+    fn build_stamp_path(&self) -> PathBuf {
+        self.build_dirs()
+            .stamp()
+            .append(format!("build-{}", self.version))
+    }
+
+    fn install_stamp_path(&self) -> PathBuf {
+        self.build_dirs()
+            .stamp()
+            .append(format!("install-{}", self.version))
+    }
+
     fn config_backup_path(&self) -> PathBuf {
         self.worker
-            .dirs()
+            .build_dirs()
             .configs()
             .append(format!("config-{}", self.version.to_string()))
     }
@@ -105,25 +120,18 @@ impl<'worker> Kernel<'worker> {
         )
     }
 
-    fn build_stamp_path(&self) -> PathBuf {
-        self.worker
-            .dirs()
-            .stamps()
-            .append(format!("build-{}", self.version))
-    }
-
     /// (Returns the path to the stamp file)
     pub fn build(
         &self,
         num_cores: NonZeroUsize,
-    ) -> Result<
-        PathBuf,
-        MakeError<MakeError<Infallible, AnyhowError>, AnyhowError>,
-    > {
+    ) -> Result<PathBuf, MakeError<AnyhowError, AnyhowError>> {
         let linux_path = self.worker.linux_path();
         self.fm(Action::Build).make(
             self.build_stamp_path(),
-            [self.make_oldconfig()?],
+            [self
+                .make_oldconfig()
+                .context("make_oldconfig")
+                .map_err(AnyhowError)?],
             |target, _dependencies| {
                 let ctx = self.worker().script_context();
                 {
@@ -143,20 +151,10 @@ impl<'worker> Kernel<'worker> {
         )
     }
 
-    fn install_stamp_path(&self) -> PathBuf {
-        self.worker
-            .dirs()
-            .stamps()
-            .append(format!("install-{}", self.version))
-    }
-
     pub fn install(
         &self,
         num_cores: NonZeroUsize,
-    ) -> Result<
-        PathBuf,
-        MakeError<MakeError<Infallible, AnyhowError>, AnyhowError>,
-    > {
+    ) -> Result<PathBuf, MakeError<AnyhowError, AnyhowError>> {
         let linux_path = self.worker.linux_path();
         // Doesn't matter what we say for reboot here
         self.fm(Action::Install { reboot: false }).make(
@@ -191,7 +189,7 @@ impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
     }
 
     fn download_dir(&self) -> Result<Arc<Path>> {
-        Ok(self.worker().dirs().kernels().into_arc_path())
+        Ok(self.worker().tars_dirs().files().clone())
     }
 
     fn remote_base_url(&self) -> String {

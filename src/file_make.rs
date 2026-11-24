@@ -206,14 +206,7 @@ impl FileMake {
         let now = SystemTime::now();
 
         let target_ref = target.as_ref();
-        let build = |target_exists: bool,
-                     reason: &str,
-                     need_cooling_down: Vec<PathBuf>| {
-            // Report cooling down over missing, OK?
-            if !need_cooling_down.is_empty() {
-                Err(MakeError::NotOldEnough(need_cooling_down))?
-            }
-
+        let build = |target_exists: bool, reason: &str| {
             match self.mode {
                 FileMakeMode::Build => (),
                 FileMakeMode::ReportMissing => {
@@ -256,16 +249,14 @@ impl FileMake {
                     })
                     .map_err(MakeError::FileHandling)?;
 
-                let DependenciesResult {
-                    mut needs_build,
-                    need_cooling_down,
-                } = check_dependencies(
+                let mut needs_build = check_dependencies(
                     &dependencies,
                     dependency_min_age,
                     now,
                     Some(target_modified),
                 )
-                .map_err(MakeError::FileHandling)?;
+                .map_err(MakeError::FileHandling)?
+                .into_needs_build()?;
 
                 let mut reason = "fresh dependencies";
                 if !needs_build {
@@ -283,24 +274,22 @@ impl FileMake {
                 }
 
                 if needs_build {
-                    build(true, reason, need_cooling_down)?;
+                    build(true, reason)?;
                 } else {
                     eprintln!("target {target_ref:?} is up to date");
                 }
             }
             Err(e) => match e.kind() {
                 ErrorKind::NotFound => {
-                    let DependenciesResult {
-                        needs_build: _,
-                        need_cooling_down,
-                    } = check_dependencies(
+                    let _needs_build = check_dependencies(
                         &dependencies,
                         dependency_min_age,
                         now,
                         None,
                     )
-                    .map_err(MakeError::FileHandling)?;
-                    build(false, "does not exist yet", need_cooling_down)?;
+                    .map_err(MakeError::FileHandling)?
+                    .into_needs_build()?;
+                    build(false, "does not exist yet")?;
                 }
                 _ => Err(e)
                     .with_context(|| {
@@ -346,6 +335,29 @@ struct DependenciesResult {
     need_cooling_down: Vec<PathBuf>,
 }
 
+impl DependenciesResult {
+    /// Report cooling down error, tell the need for build in return.
+    // Report cooling down over missing, OK? (Since this will be
+    // called before going into the build.)
+    fn into_needs_build<DependencyError, BuildError>(
+        self,
+    ) -> Result<bool, MakeError<DependencyError, BuildError>>
+    where
+        DependencyError: std::error::Error + Send + Sync + 'static,
+        BuildError: std::error::Error + Send + Sync + 'static,
+    {
+        let DependenciesResult {
+            needs_build,
+            need_cooling_down,
+        } = self;
+        if !need_cooling_down.is_empty() {
+            Err(MakeError::NotOldEnough(need_cooling_down))
+        } else {
+            Ok(needs_build)
+        }
+    }
+}
+
 fn check_dependencies<Dependencies>(
     dependencies: &Dependencies,
     dependency_min_age: Option<Duration>,
@@ -385,6 +397,8 @@ where
             }
         }
 
+        // The min age for just this dependency has precedence over
+        // the general `dependency_min_age`
         if let Some(min_age) = min_age.or(dependency_min_age) {
             match now.duration_since(dependency_modified) {
                 Ok(dependency_age) => {
@@ -393,6 +407,8 @@ where
                     }
                 }
                 Err(_) => {
+                    // Dependency was modified in the future,
+                    // definitely needs cool down :)
                     need_cooling_down.push(dependency.to_owned());
                 }
             }

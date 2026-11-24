@@ -19,7 +19,7 @@ pub trait FileKind {
 macro_rules! def_file_kind {
     { { $(#[doc = $doc:literal])* } $name:ident, $suffix:expr } => {
         $(#[doc = $doc])*
-            #[derive(Debug, Clone, Copy)]
+            #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
         pub struct $name;
         impl FileKind for $name {
             const SUFFIX: &str = $suffix;
@@ -62,7 +62,7 @@ def_file_kind! {
 
 impl_min_age_none! {{<T: FileKind>} FilePath<T>}
 
-#[derive(Debug, Deref)]
+#[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
 impl<T: FileKind> From<String> for FileName<T> {
@@ -77,7 +77,7 @@ impl<T: FileKind> AsRef<str> for FileName<T> {
     }
 }
 
-#[derive(Debug, Deref)]
+#[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
 
 impl<T: FileKind> From<PathBuf> for FilePath<T> {

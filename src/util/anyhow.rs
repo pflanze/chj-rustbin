@@ -23,3 +23,12 @@ impl From<Infallible> for AnyhowError {
         unreachable!("Infallible cannot be constructed")
     }
 }
+
+/// Either some existing type or `anyhow::Error`
+#[derive(Debug, thiserror::Error)]
+pub enum OrAnyhowError<E: std::error::Error> {
+    #[error("{0:#}")]
+    Typed(E),
+    #[error("{0:#}")]
+    Anyhow(#[from] anyhow::Error),
+}

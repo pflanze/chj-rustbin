@@ -3,6 +3,7 @@
 pub mod min_age;
 
 use std::{
+    convert::Infallible,
     io::ErrorKind,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -33,6 +34,43 @@ where
     #[error("cooldown: dependencies are not old enough:\n    {:#}", ShowList(.0))]
     NotOldEnough(Vec<PathBuf>),
 }
+
+pub trait MakeErrorInfo {
+    /// Returns the paths that were not old enough, if the error
+    /// (directly or via its nested types) actually represents a
+    /// `MakeError::NotOldEnough` error
+    fn not_old_enough(&self) -> Option<&[PathBuf]>;
+}
+
+impl<DependencyError, BuildError> MakeErrorInfo
+    for MakeError<DependencyError, BuildError>
+where
+    DependencyError: MakeErrorInfo + std::error::Error + Send + Sync + 'static,
+    BuildError: MakeErrorInfo + std::error::Error + Send + Sync + 'static,
+{
+    fn not_old_enough(&self) -> Option<&[PathBuf]> {
+        match self {
+            MakeError::Dependency(de) => de.not_old_enough(),
+            MakeError::BuildAction(be) => be.not_old_enough(),
+            MakeError::FileHandling(_) => None,
+            MakeError::Missing(_) => None,
+            MakeError::NotOldEnough(path_bufs) => Some(path_bufs),
+        }
+    }
+}
+
+#[macro_export]
+macro_rules! impl_make_error_info_none {
+    { { $($param:tt)* } $T:ty } => {
+        impl $($param)* $crate::file_make::MakeErrorInfo for $T {
+            fn not_old_enough(&self) -> Option<&[std::path::PathBuf]> {
+                None
+            }
+        }
+    }
+}
+
+impl_make_error_info_none! {{} Infallible}
 
 // Conflicting implementation:
 //

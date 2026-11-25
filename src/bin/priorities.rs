@@ -85,36 +85,36 @@ struct Opts {
     #[clap(long)]
     show_timings: bool,
 
-    /// consider dirs
+    /// Consider dirs
     #[clap(long)]
     dirs: bool,
 
-    /// consider files
+    /// Consider files
     #[clap(long)]
     files: bool,
 
-    /// consider other items (symlinks, pipes, sockets, device files)
+    /// Consider other items (symlinks, pipes, sockets, device files)
     #[clap(long)]
     other: bool,
 
-    /// do not ignore dot and Emacs backup (ending in '~') files
+    /// Do not ignore dot and Emacs backup (ending in '~') files
     #[clap(short, long)]
     all: bool,
 
-    /// ignore files whose path is matching the given regex (can be
-    /// given multiple times)
+    /// Ignore files whose path is matching the given regex (can be
+    /// given multiple times).
     #[clap(short, long)]
     ignore: Vec<Regex>,
 
-    /// show what the program is doing
+    /// Show what the program is doing
     #[clap(short, long)]
     verbose: bool,
 
-    /// do not show calculated priority left of each path, separated by a '\t'
+    /// Do not show calculated priority left of each path, separated by a '\t'
     #[clap(short, long)]
     no_priority: bool,
 
-    /// calculate priorities for this date/time instead of for now
+    /// Calculate priorities for this date/time instead of for now
     // Don't use NaiveDateTime, its parser is bad
     #[clap(short, long)]
     time: Option<String>,

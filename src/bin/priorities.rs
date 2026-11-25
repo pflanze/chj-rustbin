@@ -2454,8 +2454,9 @@ fn main() -> Result<()> {
         now_utc.naive_local()
     };
 
-    let default_directories = [".".into()];
+    let default_directories;
     let directories = if directories.is_empty() {
+        default_directories = [".".into()];
         &default_directories
     } else {
         &*directories

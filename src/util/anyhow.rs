@@ -1,4 +1,6 @@
-use std::{convert::Infallible, fmt::Display};
+use std::{convert::Infallible, fmt::Display, path::PathBuf};
+
+use crate::{file_make::MakeErrorInfo, impl_make_error_info_none};
 
 /// Wrapper around `anyhow::Error` that implements `std::error::Error`
 #[derive(Debug)]
@@ -24,6 +26,8 @@ impl From<Infallible> for AnyhowError {
     }
 }
 
+impl_make_error_info_none! {{} AnyhowError}
+
 /// Either some existing type or `anyhow::Error`
 #[derive(Debug, thiserror::Error)]
 pub enum OrAnyhowError<E: std::error::Error> {
@@ -31,4 +35,13 @@ pub enum OrAnyhowError<E: std::error::Error> {
     Typed(E),
     #[error("{0:#}")]
     Anyhow(#[from] anyhow::Error),
+}
+
+impl<E: std::error::Error + MakeErrorInfo> MakeErrorInfo for OrAnyhowError<E> {
+    fn not_old_enough(&self) -> Option<&[PathBuf]> {
+        match self {
+            OrAnyhowError::Typed(e) => e.not_old_enough(),
+            OrAnyhowError::Anyhow(_) => None,
+        }
+    }
 }

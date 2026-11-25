@@ -22,7 +22,7 @@ macro_rules! def_file_kind {
         $(#[doc = $doc])*
             #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
         pub struct $name;
-        impl FileKind for $name {
+        impl $crate::kernel_upgrade::file_kind::FileKind for $name {
             const SUFFIX: &str = $suffix;
         }
     }

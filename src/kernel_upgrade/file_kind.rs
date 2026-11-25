@@ -16,6 +16,7 @@ pub trait FileKind {
     const SUFFIX: &str;
 }
 
+#[macro_export]
 macro_rules! def_file_kind {
     { { $(#[doc = $doc:literal])* } $name:ident, $suffix:expr } => {
         $(#[doc = $doc])*
@@ -25,49 +26,6 @@ macro_rules! def_file_kind {
             const SUFFIX: &str = $suffix;
         }
     }
-}
-
-def_file_kind! {
-    {
-        /// File name of the file (upstream and locally)
-    }
-    FileKindTarXzUnchecked,
-    "tar.xz"
-}
-
-def_file_kind! {
-    {
-        /// Used temporarily locally only, for the unchecked file.
-    }
-    FileKindTarUnchecked,
-    "tar.-unchecked"
-}
-
-def_file_kind! {
-    {
-        /// Used locally only, for the checked file. Deleted again after
-        /// unpacking.
-    }
-    FileKindTarChecked,
-    "tar"
-}
-
-def_file_kind! {
-    {
-        /// File name of the local file for cooldown (one of multiple
-        /// for comparison)
-    }
-    FileKindTarSignatureCooling,
-    "tar.sign-cooling"
-}
-
-def_file_kind! {
-    {
-        /// File name of the file (upstream and locally), accepted
-        /// after cooling and comparison.
-    }
-    FileKindTarSignature,
-    "tar.sign"
 }
 
 #[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]

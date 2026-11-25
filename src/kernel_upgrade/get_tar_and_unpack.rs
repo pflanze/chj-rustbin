@@ -22,15 +22,12 @@ use cj_path_util::{
 };
 
 use crate::{
+    def_file_kind,
     easy_webget::{EasyWebget, GetToFileError},
     file_make::{min_age::WithMinAge, MakeError},
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
-        file_kind::{
-            FileKind, FileKindTarChecked, FileKindTarSignature,
-            FileKindTarSignatureCooling, FileKindTarUnchecked,
-            FileKindTarXzUnchecked, FileName, FilePath,
-        },
+        file_kind::{FileKind, FileName, FilePath},
         fm::Fm,
         kernel_worker::KernelWorker,
         mode::Action,
@@ -41,6 +38,49 @@ use crate::{
         link_ops::link_rename,
     },
 };
+
+def_file_kind! {
+    {
+        /// File name of the file (upstream and locally)
+    }
+    FileKindTarXzUnchecked,
+    "tar.xz"
+}
+
+def_file_kind! {
+    {
+        /// Used temporarily locally only, for the unchecked file.
+    }
+    FileKindTarUnchecked,
+    "tar.-unchecked"
+}
+
+def_file_kind! {
+    {
+        /// Used locally only, for the checked file. Deleted again after
+        /// unpacking.
+    }
+    FileKindTarChecked,
+    "tar"
+}
+
+def_file_kind! {
+    {
+        /// File name of the local file for cooldown (one of multiple
+        /// for comparison)
+    }
+    FileKindTarSignatureCooling,
+    "tar.sign-cooling"
+}
+
+def_file_kind! {
+    {
+        /// File name of the file (upstream and locally), accepted
+        /// after cooling and comparison.
+    }
+    FileKindTarSignature,
+    "tar.sign"
+}
 
 fn check_same_content(
     first: &FilePath<FileKindTarSignatureCooling>,

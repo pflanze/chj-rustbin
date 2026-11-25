@@ -65,6 +65,12 @@ impl_min_age_none! {{<T: FileKind>} FilePath<T>}
 #[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
+impl<T: FileKind> FileName<T> {
+    pub fn into_inner(self) -> String {
+        self.1
+    }
+}
+
 impl<T: FileKind> From<String> for FileName<T> {
     fn from(value: String) -> Self {
         Self(PhantomData, value)
@@ -79,6 +85,12 @@ impl<T: FileKind> AsRef<str> for FileName<T> {
 
 #[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
+
+impl<T: FileKind> FilePath<T> {
+    pub fn into_inner(self) -> PathBuf {
+        self.1
+    }
+}
 
 impl<T: FileKind> From<PathBuf> for FilePath<T> {
     fn from(value: PathBuf) -> Self {

@@ -19,7 +19,6 @@ use chrono::{
     Utc, Weekday,
 };
 use clap::Parser;
-use kstring::KString;
 use once_cell::sync::OnceCell;
 use rayon::prelude::ParallelBridge;
 use rayon::{iter::ParallelIterator, slice::ParallelSliceMut};
@@ -30,11 +29,14 @@ use chj_rustbin::{
     chunks::ChunksOp,
     fp::compose,
     impl_item_options_from,
-    io::excludes::default_excludes,
-    io::file_path_type::{
-        recursive_file_path_types_iter, FilePathType, ItemOptions,
+    io::{
+        excludes::default_excludes,
+        file_path_type::{
+            recursive_file_path_types_iter, FilePathType, ItemOptions,
+        },
     },
     io_utils::broken_pipe_to_exit::BrokenPipeToExit,
+    mystring::MyString24,
     parse::{
         parse_error::{
             Backing, IntoOwningBacking, ParseContext, ParseError,
@@ -51,6 +53,8 @@ use chj_rustbin::{
 #[cfg(not(miri))]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+type Str = MyString24;
 
 const MONTH_SECONDS: i64 = 3600 * 24 * 30;
 
@@ -936,7 +940,7 @@ impl FromStr for WorkflowStatus {
 // nondeterminism (in particular, trace output order).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DependencyKey {
-    String(KString),
+    String(Str),
     NaiveDateTime(NaiveDateTime),
 }
 
@@ -980,7 +984,7 @@ impl From<NaiveDateTime> for DependencyKey {
 
 impl From<&str> for DependencyKey {
     fn from(d: &str) -> Self {
-        DependencyKey::String(KString::from_ref(d))
+        DependencyKey::String(d.into())
     }
 }
 

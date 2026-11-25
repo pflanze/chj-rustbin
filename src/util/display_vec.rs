@@ -4,12 +4,12 @@
 
 use std::fmt::{Debug, Display};
 
-pub struct DisplayItems<'s, Seq>(pub &'s Seq)
+pub struct DisplayItems<'s, Seq: ?Sized>(pub &'s Seq)
 where
     &'s Seq: IntoIterator,
     <&'s Seq as IntoIterator>::Item: Display;
 
-impl<'s, Seq> Display for DisplayItems<'s, Seq>
+impl<'s, Seq: ?Sized> Display for DisplayItems<'s, Seq>
 where
     &'s Seq: IntoIterator,
     <&'s Seq as IntoIterator>::Item: Display,
@@ -24,12 +24,12 @@ where
     }
 }
 
-pub struct DebugItems<'s, Seq>(pub &'s Seq)
+pub struct DebugItems<'s, Seq: ?Sized>(pub &'s Seq)
 where
     &'s Seq: IntoIterator,
     <&'s Seq as IntoIterator>::Item: Debug;
 
-impl<'s, Seq> Debug for DebugItems<'s, Seq>
+impl<'s, Seq: ?Sized> Debug for DebugItems<'s, Seq>
 where
     &'s Seq: IntoIterator,
     <&'s Seq as IntoIterator>::Item: Debug,

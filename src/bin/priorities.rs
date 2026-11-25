@@ -102,9 +102,14 @@ struct Opts {
     all: bool,
 
     /// Ignore files whose path is matching the given regex (can be
-    /// given multiple times).
+    /// given multiple times). Unless --no-default-ignores is given,
+    /// `\.(html|svg|png|jpe?g)$` is already part of this list.
     #[clap(short, long)]
     ignore: Vec<Regex>,
+
+    /// Do *not* ignore `\.(html|svg|png|jpe?g)$` files
+    #[clap(long)]
+    no_default_ignores: bool,
 
     /// Show what the program is doing
     #[clap(short, long)]
@@ -2423,7 +2428,8 @@ fn main() -> Result<()> {
         files: _,
         other: _,
         all,
-        ignore,
+        mut ignore,
+        no_default_ignores,
         verbose,
         no_priority,
         time,
@@ -2461,6 +2467,13 @@ fn main() -> Result<()> {
     } else {
         &*directories
     };
+
+    if !no_default_ignores {
+        ignore.push(
+            Regex::from_str(r#"\.(html|svg|png|jpe?g)$"#)
+                .expect("correct syntax"),
+        );
+    }
 
     let excludes = {
         let mut excludes = default_excludes(all);

@@ -18,6 +18,8 @@
 1737334224	test/priorities/2025-01-20_015031_Mon-another OPEN{2026-1-18, importance: 1} FUTURE
 1737334224	test/priorities/2025-01-20_015032_Mon-another OPEN{2026-1-18, importance: 1} ARCHIVED
 1737334224	test/priorities/2025-01-20_015033_Mon-another OPEN{2026-1-18, importance: 1} FUTURE ARCHIVED
+1795640478	test/priorities/2026-11-25_215516_Wed-foo OPEN.html
+1795640478	test/priorities/2026-11-25_215516_Wed-foo OPEN.md
 1730291051	test/priorities/README
 1737334224	test/priorities/another OPEN{2026-1-18, importance: 1}
 1737334224	test/priorities/archived/2025-01-20_015034_Mon-another OPEN{2026-1-18, importance: 1} FUTURE

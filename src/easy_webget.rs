@@ -9,6 +9,8 @@ use external_webget::{
     Request, RequestError, ResponseToFile, ResponseToVec, WebGet,
 };
 
+use crate::impl_make_error_info_none;
+
 pub trait EasyWebget {
     fn get_to_file(
         &self,
@@ -25,6 +27,8 @@ pub enum GetToFileError {
     #[error("{0}")]
     RequestError(#[from] RequestError),
 }
+
+impl_make_error_info_none! {{} GetToFileError}
 
 impl EasyWebget for WebGet {
     fn get_to_file(

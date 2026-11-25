@@ -16,25 +16,75 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
+use bstr::ByteSlice;
 use cj_path_util::{
     path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
 };
 
 use crate::{
     easy_webget::{EasyWebget, GetToFileError},
-    file_make::MakeError,
+    file_make::{min_age::WithMinAge, MakeError},
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
         file_kind::{
-            FileKind, FileKindSignature, FileKindTarChecked,
-            FileKindTarUnchecked, FileKindTarXzUnchecked, FileName, FilePath,
+            FileKind, FileKindTarChecked, FileKindTarSignature,
+            FileKindTarSignatureCooling, FileKindTarUnchecked,
+            FileKindTarXzUnchecked, FileName, FilePath,
         },
         fm::Fm,
         kernel_worker::KernelWorker,
         mode::Action,
     },
-    util::{anyhow::AnyhowError, as_os_str::AsOsStr},
+    util::{
+        anyhow::{AnyhowError, OrAnyhowError},
+        as_os_str::AsOsStr,
+        link_ops::link_rename,
+    },
 };
+
+fn check_same_content(
+    first: &FilePath<FileKindTarSignatureCooling>,
+    second: &FilePath<FileKindTarSignatureCooling>,
+) -> Result<()> {
+    let first = first.as_ref();
+    let second = second.as_ref();
+    let a = std::fs::read(first)
+        .with_context(|| anyhow!("reading the first signature file, {first:?}"))
+        .map_err(AnyhowError)?;
+    let b = std::fs::read(second)
+        .with_context(|| {
+            anyhow!("reading the second signature file, {second:?}")
+        })
+        .map_err(AnyhowError)?;
+    if a != b {
+        Err(AnyhowError(anyhow!(
+            "signature file has changed:\n\
+             {first:?}:\n{:?}\n\
+             {second:?}:\n{:?}\n",
+            a.as_bstr(),
+            b.as_bstr()
+        )))?
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum DownloadKind {
+    /// First download and only if no cooling is applied
+    Normal,
+    /// Second download for cooling verification
+    Second,
+}
+
+pub type GetUnpackedActionError = OrAnyhowError<
+    MakeError<
+        MakeError<
+            MakeError<Infallible, GetToFileError>,
+            MakeError<AnyhowError, GetToFileError>,
+        >,
+        AnyhowError,
+    >,
+>;
 
 pub trait GetTarAndUnpack<'worker>: Fm {
     const HASHES_SIGNATURE_KEY: GpgKeyRef;
@@ -42,7 +92,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     fn worker(&self) -> &'worker KernelWorker;
 
     /// Where the tar and signature files should be downloaded to
-    fn download_dir(&self) -> &Arc<Path>;
+    fn download_dir(&self, kind: DownloadKind) -> &Arc<Path>;
 
     /// Should end in "/"
     fn remote_base_url(&self) -> String;
@@ -54,8 +104,10 @@ pub trait GetTarAndUnpack<'worker>: Fm {
 
     // -----------------------------------------------------------------------------
 
-    fn file_path<T: FileKind>(&self) -> FilePath<T> {
-        self.download_dir().append(&*self.file_name::<T>()).into()
+    fn file_path<T: FileKind>(&self, kind: DownloadKind) -> FilePath<T> {
+        self.download_dir(kind)
+            .append(&*self.file_name::<T>())
+            .into()
     }
 
     fn url<T: FileKind>(&self) -> String {
@@ -65,19 +117,64 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     /// Fetch or local file if present
     fn get_signature(
         &self,
+        kind: DownloadKind,
     ) -> Result<
-        FilePath<FileKindSignature>,
+        FilePath<FileKindTarSignatureCooling>,
         MakeError<Infallible, GetToFileError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindSignature>(),
+            self.file_path::<FileKindTarSignatureCooling>(kind),
             (),
             |target, ()| {
                 self.worker()
                     .webget()
-                    .get_to_file(&self.url::<FileKindSignature>(), target)
+                    .get_to_file(&self.url::<FileKindTarSignature>(), target)
             },
         )
+    }
+
+    /// If cool_down is enabled, wait until the first retrieved
+    /// signature reaches the requested age, then retrieve it again
+    /// and see if it is the same.
+    fn get_possibly_cooled_signature(
+        &self,
+    ) -> Result<
+        FilePath<FileKindTarSignature>,
+        MakeError<
+            MakeError<Infallible, GetToFileError>,
+            MakeError<AnyhowError, GetToFileError>,
+        >,
+    > {
+        let dependency = self.get_signature(DownloadKind::Normal)?;
+        if let Some(cool_down) = self.worker().cool_down() {
+            let min_age = Some(cool_down);
+            self.fm(Action::Retrieve).make(
+                self.file_path::<FileKindTarSignature>(DownloadKind::Second),
+                [
+                    // Only accept if old enough
+                    WithMinAge { min_age, dependency }
+                ],
+                |target, dependencies| -> Result<(), MakeError<AnyhowError, GetToFileError>>
+                {
+                    let [first] = dependencies;
+                    let second = self.get_signature(DownloadKind::Second)
+                        .map_err(|e| e.into_make_error())?;
+                    // Check that upstream didn't change the file
+                    check_same_content(&first.dependency, &second)
+                        .map_err(AnyhowError)?;
+                    link_rename(&second, &target)
+                        .with_context(|| anyhow!("link_rename {second:?} to {target:?}"))
+                        .map_err(AnyhowError)?;
+                    Ok(())
+                },
+            )
+        } else {
+            // Return uncooled file as user doesn't request
+            // cooling. Do *not* link or copy (rather, just
+            // type-change) so that later runs still go through the
+            // cooling when the user requests it, OK?
+            Ok(dependency.into_inner().into())
+        }
     }
 
     /// Fetch or local file if present
@@ -88,7 +185,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         MakeError<Infallible, GetToFileError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindTarXzUnchecked>(),
+            self.file_path::<FileKindTarXzUnchecked>(DownloadKind::Normal),
             (),
             |target, ()| {
                 self.worker()
@@ -98,6 +195,8 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         )
     }
 
+    /// Get decompressed unverified tar file
+    ///
     /// Decompress or local file if present
     fn get_decompressed_unchecked(
         &self,
@@ -106,7 +205,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindTarUnchecked>(),
+            self.file_path::<FileKindTarUnchecked>(DownloadKind::Normal),
             [self.get_compressed()?],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [compressed_path] = dependencies;
@@ -130,15 +229,24 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         )
     }
 
+    /// Get decompressed signature-checked tar file
     fn get_decompressed_checked(
         &self,
     ) -> Result<
         FilePath<FileKindTarChecked>,
-        MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
+        MakeError<
+            MakeError<
+                MakeError<Infallible, GetToFileError>,
+                MakeError<AnyhowError, GetToFileError>,
+            >,
+            AnyhowError,
+        >,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindTarChecked>(),
-            [self.get_signature()?],
+            // Always put the decompressed file into the normal
+            // download dir
+            self.file_path::<FileKindTarChecked>(DownloadKind::Normal),
+            [self.get_possibly_cooled_signature()?],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [signature_path] = dependencies;
 
@@ -175,16 +283,16 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     /// downloading/verifying/unpacking a snapshot if missing
     fn get_unpacked(
         &self,
-    ) -> Result<PathBuf, MakeError<Infallible, AnyhowError>> {
+    ) -> Result<PathBuf, MakeError<Infallible, GetUnpackedActionError>> {
         self.fm(Action::Retrieve).make(
             self.working_directory_path(),
             (),
-            |target, ()| -> Result<(), AnyhowError> {
+            |target, ()| -> Result<(), GetUnpackedActionError> {
                 let ctx = self.worker().script_context();
 
                 let tar_path = self
                     .get_decompressed_checked()
-                    .context("about to unpack")?;
+                    .map_err(OrAnyhowError::Typed)?;
                 let parent = target.parent().ok_or_else(|| {
                     anyhow!("can't take parent dir of {target:?}")
                 })?;

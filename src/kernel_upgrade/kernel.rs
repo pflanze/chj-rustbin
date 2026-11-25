@@ -15,7 +15,7 @@ use crate::{
     kernel_upgrade::{
         file_kind::{FileKind, FileName},
         fm::Fm,
-        get_tar_and_unpack::GetTarAndUnpack,
+        get_tar_and_unpack::{DownloadKind, GetTarAndUnpack},
         kernel_patch::KernelPatch,
         kernel_worker::{BuildDirs, KernelWorker},
         mode::Action,
@@ -188,8 +188,11 @@ impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
         self.worker
     }
 
-    fn download_dir(&self) -> &Arc<Path> {
-        self.worker().tars_dirs().files()
+    fn download_dir(&self, kind: DownloadKind) -> &Arc<Path> {
+        match kind {
+            DownloadKind::Normal => self.worker().tars_dirs().files(),
+            DownloadKind::Second => self.worker().tars_dirs().files_second(),
+        }
     }
 
     fn remote_base_url(&self) -> String {

@@ -54,9 +54,19 @@ def_file_kind! {
 
 def_file_kind! {
     {
-        /// File name of the file (upstream and locally)
+        /// File name of the local file for cooldown (one of multiple
+        /// for comparison)
     }
-    FileKindSignature,
+    FileKindTarSignatureCooling,
+    "tar.sign-cooling"
+}
+
+def_file_kind! {
+    {
+        /// File name of the file (upstream and locally), accepted
+        /// after cooling and comparison.
+    }
+    FileKindTarSignature,
     "tar.sign"
 }
 

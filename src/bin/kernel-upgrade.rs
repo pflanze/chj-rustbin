@@ -3,6 +3,7 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -10,7 +11,7 @@ use clap::Parser;
 
 use chj_rustbin::{
     easy_webget::GetToFileError,
-    file_make::MakeError,
+    file_make::{MakeError, MakeErrorInfo},
     kernel_upgrade::{
         get_hashes_and_patch::{
             GetAndApplyError, GetHashesAndPatch, LINUX_PATCHING_EXTENSION,
@@ -23,13 +24,14 @@ use chj_rustbin::{
     script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
     util::{
-        display_vec::DisplayItems,
+        display_vec::{DebugItems, DisplayItems},
         network_interface::{external_interfaces, SummarizeAs},
         num_hardware_threads::num_hardware_threads,
     },
     utillib::{into_arc_path::IntoArcPath, show_list::ShowList},
 };
 use external_webget::RequestError;
+use fancy_duration::FancyDuration;
 use glob::Pattern;
 use libc::uid_t;
 use nix::unistd::{getuid, Uid};
@@ -50,9 +52,13 @@ impl Display for ReportKind {
 }
 
 #[derive(Debug)]
-enum RebootNeeded {
+enum UpgradeNeeded {
     No {
         running_kernel_version: KernelVersion,
+    },
+    NoButPendingCooldown {
+        running_kernel_version: KernelVersion,
+        cooling_kernel_version: KernelVersion,
     },
     Upgrade {
         from: KernelVersion,
@@ -61,13 +67,17 @@ enum RebootNeeded {
     },
 }
 
-impl RebootNeeded {
+impl UpgradeNeeded {
     fn is_yes(&self) -> bool {
         match self {
-            RebootNeeded::No {
+            UpgradeNeeded::No {
                 running_kernel_version: _,
             } => false,
-            RebootNeeded::Upgrade {
+            UpgradeNeeded::NoButPendingCooldown {
+                running_kernel_version: _,
+                cooling_kernel_version: _,
+            } => false,
+            UpgradeNeeded::Upgrade {
                 from: _,
                 to: _,
                 base_path: _,
@@ -76,13 +86,21 @@ impl RebootNeeded {
     }
 }
 
-impl Display for RebootNeeded {
+impl Display for UpgradeNeeded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            RebootNeeded::No {
+            UpgradeNeeded::No {
                 running_kernel_version: at,
             } => write!(f, "no-reboot-needed (running {at})"),
-            RebootNeeded::Upgrade {
+            UpgradeNeeded::NoButPendingCooldown {
+                running_kernel_version: at,
+                cooling_kernel_version: cooling,
+            } => write!(
+                f,
+                "no-reboot-needed-but-pending-cooldown \
+                 (running {at}, cooling {cooling})"
+            ),
+            UpgradeNeeded::Upgrade {
                 from,
                 to,
                 base_path,
@@ -130,6 +148,11 @@ struct Opts {
     /// Exit without error if no public network interface is active
     #[clap(long)]
     skip_if_offline: bool,
+
+    /// Only apply patches and build the code once the patch has
+    /// reached the given age
+    #[clap(long)]
+    cool_down: Option<FancyDuration<Duration>>,
 
     /// Run `make oldconfig` to update the `.config` file for each point update;
     /// this is recommended to potentially improve the precision of the config
@@ -203,6 +226,7 @@ struct ProcessedOpts {
     check_stable: bool,
     skip_if_locked: bool,
     skip_if_offline: bool,
+    cool_down: Option<Duration>,
     mode: Mode,
     num_cores: Option<NonZeroUsize>,
     // (Should this only be for <= Mode::Build / "non-root"?)
@@ -221,6 +245,7 @@ impl TryFrom<Opts> for ProcessedOpts {
             no_check_stable,
             skip_if_locked,
             skip_if_offline,
+            cool_down,
             make_oldconfig,
             build,
             install,
@@ -272,6 +297,7 @@ impl TryFrom<Opts> for ProcessedOpts {
             check_stable: !no_check_stable,
             skip_if_locked,
             skip_if_offline,
+            cool_down: cool_down.map(|d| d.0),
             mode,
             num_cores,
             report_to,
@@ -284,18 +310,21 @@ impl TryFrom<Opts> for ProcessedOpts {
 /// Returns a success report kind and statement
 fn run(
     opts: &ProcessedOpts,
-) -> Result<(ReportKind, RebootNeeded), KernelWorkerError> {
+) -> Result<(ReportKind, UpgradeNeeded), KernelWorkerError> {
     let ctx = ScriptContext {
         x: Some(1),
         cwd: None,
         output: None,
     };
 
+    let running_kernel_version = KernelVersion::of_running_kernel()?;
+
     let worker = KernelWorker::new(
         (&opts.base_dir).into_arc_path(),
         KernelWorkerOpts {
             skip_if_locked: opts.skip_if_locked,
             refuse_lock_file_creation: !opts.mode.allow_lock_file_creation(),
+            cool_down: opts.cool_down,
         },
         ctx,
         opts.mode,
@@ -306,6 +335,8 @@ fn run(
         worker.get_current_kernel_from_makefile()?
     } else {
         let Some(version) = &opts.initial_linux_version else {
+            // Report error with hint about left-over renamed kernel
+            // dirs
             let kernel_dirs = match (|| -> Result<_> {
                 let linux_path = worker.linux_path();
                 let dir = linux_path
@@ -345,8 +376,38 @@ fn run(
                  the `INITIAL_LINUX_VERSION` program argument{note}"
             ))?
         };
+
         let kernel = worker.kernel_with_version(version.clone());
-        kernel.get_unpacked().context("getting unpacked kernel")?;
+        match kernel.get_unpacked() {
+            Ok(_path) => (),
+            Err(e) => {
+                if let Some(cooling_paths) = e.not_old_enough() {
+                    eprintln!(
+                        "waiting for paths to cool:\n    {:?}",
+                        DebugItems(cooling_paths)
+                    );
+
+                    // (Ugly to have this heavy logic here and in a
+                    // ~similar again way later on)
+                    let cooling_kernel_version = kernel.version().clone();
+                    let upgrade_needed =
+                        if cooling_kernel_version == running_kernel_version {
+                            UpgradeNeeded::No {
+                                running_kernel_version,
+                            }
+                        } else {
+                            UpgradeNeeded::NoButPendingCooldown {
+                                running_kernel_version,
+                                cooling_kernel_version,
+                            }
+                        };
+
+                    return Ok((ReportKind::NoChange, upgrade_needed));
+                } else {
+                    Err(e).context("getting unpacked kernel")?;
+                }
+            }
+        }
         kernel
     };
 
@@ -425,15 +486,14 @@ fn run(
         ReportKind::NewKernelReady
     };
 
-    let running_kernel_version = KernelVersion::of_running_kernel()?;
     let reboot_needed = if current_kernel.version() > &running_kernel_version {
-        RebootNeeded::Upgrade {
+        UpgradeNeeded::Upgrade {
             from: running_kernel_version,
             to: current_kernel.version().clone(),
             base_path: current_kernel.worker().base_dir().into_arc_path(),
         }
     } else {
-        RebootNeeded::No {
+        UpgradeNeeded::No {
             running_kernel_version,
         }
     };

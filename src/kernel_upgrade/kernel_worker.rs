@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     str::FromStr,
     sync::Arc,
+    time::Duration,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -42,6 +43,9 @@ def_subdirs! {MainDirs => tars, incr_patches, build}
 def_subdirs! {pub TarsDirs =>
               // Downloaded tar.xz files and their signatures
               files,
+              // Signature files downloaded a second time after
+              // cooldown period
+              files_second,
 }
 
 def_subdirs! {pub IncrPatchesDirs =>
@@ -67,6 +71,7 @@ def_subdirs! {pub BuildDirs =>
 pub struct KernelWorker {
     webget: WebGet,
     mode: Mode,
+    cool_down: Option<Duration>,
     script_context: ScriptContext,
     main_dirs: MainDirs,
     tars_dirs: TarsDirs,
@@ -98,6 +103,7 @@ pub struct KernelWorkerOpts {
     /// creating that file as root and making it unwritable to
     /// non-root user)
     pub refuse_lock_file_creation: bool,
+    pub cool_down: Option<Duration>,
 }
 
 impl KernelWorker {
@@ -109,6 +115,7 @@ impl KernelWorker {
         KernelWorkerOpts {
             skip_if_locked,
             refuse_lock_file_creation,
+            cool_down,
         }: KernelWorkerOpts,
         script_context: ScriptContext,
         mode: Mode,
@@ -159,6 +166,7 @@ impl KernelWorker {
             _locked_file,
             webget: WebGet::auto_choose()?,
             mode,
+            cool_down,
             script_context,
             main_dirs,
             tars_dirs,
@@ -179,6 +187,10 @@ impl KernelWorker {
     }
     pub fn build_dirs(&self) -> &BuildDirs {
         &self.build_dirs
+    }
+
+    pub fn cool_down(&self) -> Option<Duration> {
+        self.cool_down
     }
 
     pub fn script_context(&self) -> &ScriptContext {

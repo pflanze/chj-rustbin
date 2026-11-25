@@ -3,7 +3,10 @@
 use std::{fmt::Display, str::FromStr};
 
 use anyhow::{anyhow, bail, Context, Result};
-use kstring::KString;
+
+use crate::mystring::MyString24;
+
+type Str = MyString24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ReleaseNumber {
@@ -59,11 +62,11 @@ impl FromStr for ReleaseNumber {
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ReleaseName(KString);
+pub struct ReleaseName(Str);
 
 impl AsRef<str> for ReleaseName {
     fn as_ref(&self) -> &str {
-        self.0.as_str()
+        self.0.as_ref()
     }
 }
 
@@ -77,7 +80,7 @@ impl FromStr for ReleaseName {
         if s.contains(|c: char| !c.is_ascii_alphabetic()) {
             bail!("release name cannot contain non-ascii characters: {s:?}");
         }
-        Ok(Self(KString::from_ref(s)))
+        Ok(Self(s.into()))
     }
 }
 
@@ -120,7 +123,7 @@ pub struct DebianVersion {
     pub release: Release,
     /// If the version string contained a single slash, this is the
     /// part after the slash.
-    pub rest: Option<KString>,
+    pub rest: Option<Str>,
 }
 
 impl FromStr for DebianVersion {
@@ -136,7 +139,7 @@ impl FromStr for DebianVersion {
             }
             Ok(Self {
                 release,
-                rest: Some(KString::from_ref(p1)),
+                rest: Some(p1.into()),
             })
         } else {
             Ok(Self {
@@ -153,15 +156,15 @@ fn t_parse() -> Result<()> {
     assert_eq!(
         t("forky/sid")?,
         DebianVersion {
-            release: Release::Name(ReleaseName(KString::from_ref("forky"))),
-            rest: Some(KString::from_ref("sid"))
+            release: Release::Name(ReleaseName("forky".into())),
+            rest: Some("sid".into())
         }
     );
     // Presumably, once it's not sid anymore?:
     assert_eq!(
         t("forky")?,
         DebianVersion {
-            release: Release::Name(ReleaseName(KString::from_ref("forky"))),
+            release: Release::Name(ReleaseName("forky".into())),
             rest: None
         }
     );
@@ -169,8 +172,8 @@ fn t_parse() -> Result<()> {
     assert_eq!(
         t("forky/stable")?,
         DebianVersion {
-            release: Release::Name(ReleaseName(KString::from_ref("forky"))),
-            rest: Some(KString::from_ref("stable"))
+            release: Release::Name(ReleaseName("forky".into())),
+            rest: Some("stable".into())
         }
     );
 

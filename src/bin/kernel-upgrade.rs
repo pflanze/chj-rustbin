@@ -320,10 +320,10 @@ fn run(
                         .to_str()
                         .ok_or_else(|| anyhow!("why?"))?,
                 );
-                let glob = format!("{}*", extended_escaped_file_name);
-                let paths = worker
-                    .script_context()
-                    .ls_paths(&dir, Some(&glob.parse()?))?;
+                let glob =
+                    format!("{}*", extended_escaped_file_name).parse()?;
+                let paths =
+                    worker.script_context().ls_paths(&dir, Some(&glob))?;
                 Ok(format!("{:#}", ShowList(&paths)))
             })() {
                 Ok(s) => s,

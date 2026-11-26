@@ -25,6 +25,10 @@ macro_rules! def_file_kind {
 }
 
 pub trait FileKindWithSuffix: FileKind {
+    /// The suffix is used to *generate* file names or paths from a
+    /// base name or base path. There is no requirement that instances
+    /// actually use that suffix (as long as the type does reflect the
+    /// meaning/safety)!
     const SUFFIX: &str;
 }
 

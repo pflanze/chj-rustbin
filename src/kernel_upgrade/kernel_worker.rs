@@ -1,11 +1,6 @@
 use std::{
-    convert::Infallible,
-    fs::File,
-    os::fd::AsRawFd,
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::Arc,
-    time::Duration,
+    convert::Infallible, fs::File, os::fd::AsRawFd, path::Path, str::FromStr,
+    sync::Arc, time::Duration,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -15,11 +10,12 @@ use nix::fcntl::{flock, FlockArg};
 use regex::bytes::Regex;
 
 use crate::{
-    def_subdirs,
+    def_file_kind, def_subdirs,
     easy_webget::EasyWebget,
     file_make::{max_age::MaxAge, MakeError},
     gpg::Gpg,
     kernel_upgrade::{
+        file_kind::FilePath,
         kernel::Kernel,
         mode::{Action, Mode},
     },
@@ -28,6 +24,15 @@ use crate::{
     util::anyhow::AnyhowError,
 };
 use external_webget::WebGet;
+
+def_file_kind! {
+    {
+        /// A path to a location that is signature-verified and
+        /// possibly cool-down checked, and safe to use (for
+        /// compilation / installation)
+    }
+    FileKindChecked
+}
 
 // Each "subsystem" gets their own subdirectory.
 //
@@ -207,8 +212,8 @@ impl KernelWorker {
     /// Path to the linux source and build directory
     // Really needed *here* vs. in the proper subsystem? Actually in
     // quite a few places, messy?
-    pub fn linux_path(&self) -> PathBuf {
-        self.main_dirs.build().append("linux")
+    pub fn linux_path(&self) -> FilePath<FileKindChecked> {
+        self.main_dirs.build().append("linux").into()
     }
 
     /// The version of the kernel in the directory at `linux_path()`

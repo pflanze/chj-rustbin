@@ -17,15 +17,20 @@ use std::{
 
 use anyhow::{anyhow, bail, Context, Result};
 use bstr::{BStr, BString, ByteSlice};
-use cj_path_util::{path_util::AppendToPath, unix::polyfill::add_extension};
+use cj_path_util::path_util::AppendToPath;
 
 use crate::{
+    def_file_kind_with_suffix, def_from_file_kind_to_file_kind,
     easy_webget::{EasyWebget, GetToFileError},
     file_make::MakeError,
     gpg::{Gpg, GpgKeyRef},
     io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},
     kernel_upgrade::{
-        fm::Fm, kernel::Kernel, kernel_worker::KernelWorker, mode::Action,
+        file_kind::{FileKindWithSuffix, FileName, FilePath},
+        fm::Fm,
+        kernel::Kernel,
+        kernel_worker::{FileKindChecked, KernelWorker},
+        mode::Action,
     },
     path::add_ext::AddExt,
     scripting::linux::kernel_version::KernelVersion,
@@ -33,6 +38,26 @@ use crate::{
 };
 
 pub const LINUX_PATCHING_EXTENSION: &str = "patching";
+
+def_file_kind_with_suffix! {
+    {
+        /// File name of the file, only locally, for the file that was
+        /// upstream with the `FileKindPatchXzChecked` suffix (yes,
+        /// confusing?)
+    }
+    FileKindPatchXzUnchecked,
+    "xz.-unchecked"
+}
+
+def_file_kind_with_suffix! {
+    {
+        /// File name of the file (upstream and locally, locally when checked)
+    }
+    FileKindPatchXzChecked,
+    "xz"
+}
+
+def_from_file_kind_to_file_kind! {FileKindPatchXzChecked => FileKindChecked}
 
 /// Map a relative path to the SHA-256 hash hex string
 pub struct PathFileHashes(pub(crate) HashMap<OsString, BString>);
@@ -75,7 +100,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     // -----------------------------------------------------------------------------
 
     /// File name of the patch file (upstream and locally)
-    fn file_name(&self) -> String {
+    fn file_name<Kind: FileKindWithSuffix>(&self) -> FileName<Kind> {
         self.from_version().patch_filename_to_next()
     }
 
@@ -181,32 +206,34 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         Ok(PathFileHashes(table))
     }
 
-    fn file_path(&self) -> PathBuf {
-        self.patches_base_dir().append(self.file_name())
+    fn file_path<Kind: FileKindWithSuffix>(&self) -> FilePath<Kind> {
+        self.patches_base_dir()
+            .append(self.file_name::<Kind>().into_inner())
+            .into()
     }
 
     fn url(&self) -> String {
-        self.sums_and_patches_base_url() + &self.file_name()
+        self.sums_and_patches_base_url()
+            + &self.file_name::<FileKindPatchXzChecked>()
     }
 
     /// Fetch or local file if present
     fn get_unchecked(
         &self,
-    ) -> Result<PathBuf, MakeError<Infallible, GetToFileError>> {
-        self.fm(Action::Retrieve).make(
-            add_extension(self.file_path(), "-unchecked")
-                .expect("file_path is non-empty"),
-            (),
-            |target, ()| {
+    ) -> Result<
+        FilePath<FileKindPatchXzUnchecked>,
+        MakeError<Infallible, GetToFileError>,
+    > {
+        self.fm(Action::Retrieve)
+            .make(self.file_path(), (), |target, ()| {
                 self.worker().webget().get_to_file(&self.url(), target)
-            },
-        )
+            })
     }
 
     fn get_checked(
         &self,
     ) -> Result<
-        PathBuf,
+        FilePath<FileKindPatchXzChecked>,
         MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
     > {
         self.fm(Action::Retrieve).make(
@@ -282,10 +309,12 @@ pub trait GetHashesAndPatch<'worker>: Fm {
             target,
             [
                 self.worker().linux_path(),
-                self.get_checked().map_err(GetAndApplyError::GetChecked)?,
+                self.get_checked()
+                    .map_err(GetAndApplyError::GetChecked)?
+                    .into(),
             ],
             |target, dependencies| -> Result<_, AnyhowError> {
-                let [_linux_path, path] = dependencies;
+                let [_linux_path, checked_patch_path] = dependencies;
 
                 // Temporarily rename directory while patching to
                 // guarantee atomicity
@@ -293,12 +322,13 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     .with_context(|| {
                         anyhow!("opening synchronizer for {_linux_path:?}")
                     })?;
-                let patch_file_name = self.file_name();
+                let patch_file_name =
+                    self.file_name::<FileKindPatchXzChecked>();
                 let unique = chrono::Utc::now().to_string();
                 let linux_patching_path = (|| {
                     _linux_path
                         .add_ext(LINUX_PATCHING_EXTENSION)?
-                        .add_ext(patch_file_name)?
+                        .add_ext(patch_file_name.as_ref())?
                         .add_ext(unique)
                 })()
                 .context("building temp path")?;
@@ -309,7 +339,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     .context("synchronizing directory rename")?;
 
                 let mut xzcat: Child = Command::new("xzcat")
-                    .arg(&*path)
+                    .arg(&**checked_patch_path)
                     .stdout(Stdio::piped())
                     .spawn()
                     .context("starting 'xzcat'")?;
@@ -334,8 +364,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                 }
                 if !errors.is_empty() {
                     Err(anyhow!(
-                        "applying {:?}: {}",
-                        self.file_path(),
+                        "applying {:?}: {checked_patch_path:?}",
                         errors.join(", ")
                     ))?;
                 }

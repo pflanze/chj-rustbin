@@ -12,17 +12,30 @@ use derive_more::Deref;
 
 use crate::{impl_max_age_none, impl_min_age_none};
 
-pub trait FileKind {
+pub trait FileKind {}
+
+#[macro_export]
+macro_rules! def_file_kind {
+    { { $(#[doc = $doc:literal])* } $name:ident } => {
+        $(#[doc = $doc])*
+            #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        pub struct $name;
+        impl $crate::kernel_upgrade::file_kind::FileKind for $name {}
+    }
+}
+
+pub trait FileKindWithSuffix: FileKind {
     const SUFFIX: &str;
 }
 
 #[macro_export]
-macro_rules! def_file_kind {
+macro_rules! def_file_kind_with_suffix {
     { { $(#[doc = $doc:literal])* } $name:ident, $suffix:expr } => {
         $(#[doc = $doc])*
             #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
         pub struct $name;
-        impl $crate::kernel_upgrade::file_kind::FileKind for $name {
+        impl $crate::kernel_upgrade::file_kind::FileKind for $name {}
+        impl $crate::kernel_upgrade::file_kind::FileKindWithSuffix for $name {
             const SUFFIX: &str = $suffix;
         }
     }
@@ -70,5 +83,37 @@ impl<T: FileKind> From<PathBuf> for FilePath<T> {
 impl<T: FileKind> AsRef<Path> for FilePath<T> {
     fn as_ref(&self) -> &Path {
         &self.1
+    }
+}
+
+// conflicting implementation in crate `core`:
+
+// impl<A: FileKind + Into<B>, B: FileKind> From<FilePath<A>> for FilePath<B>
+// {
+//     fn from(value: FilePath<A>) -> Self {
+//         value.into_inner().into()
+//     }
+// }
+
+// Thus use a plain old macro, bummer:
+
+/// Declare a conversion of `FileName`s and `FilePath`s for the given
+/// kinds
+#[macro_export]
+macro_rules! def_from_file_kind_to_file_kind {
+    { $K0:ty => $K1:ty } => {
+        impl From<FileName<$K0>> for FileName<$K1>
+        {
+            fn from(value: FileName<$K0>) -> Self {
+                value.into_inner().into()
+            }
+        }
+
+        impl From<FilePath<$K0>> for FilePath<$K1>
+        {
+            fn from(value: FilePath<$K0>) -> Self {
+                value.into_inner().into()
+            }
+        }
     }
 }

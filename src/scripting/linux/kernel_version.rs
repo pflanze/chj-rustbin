@@ -12,7 +12,10 @@ use anyhow::{anyhow, bail, Context, Result};
 use bstr::ByteSlice;
 use cj_path_util::path_util::AppendToPath;
 
-use crate::script_tools::ScriptContext;
+use crate::{
+    kernel_upgrade::file_kind::{FileKindWithSuffix, FileName},
+    script_tools::ScriptContext,
+};
 
 /// XX TODO: PartialOrd is probably not correct if extraversion is
 /// non-`Null`
@@ -225,8 +228,10 @@ impl KernelVersion {
         Ok(a..=b)
     }
 
-    pub fn patch_filename_to_next(&self) -> String {
-        format!("patch-{self}-{}.xz", self.sublevel + 1)
+    pub fn patch_filename_to_next<Kind: FileKindWithSuffix>(
+        &self,
+    ) -> FileName<Kind> {
+        format!("patch-{self}-{}.{}", self.sublevel + 1, Kind::SUFFIX).into()
     }
 }
 

@@ -11,7 +11,7 @@
 use std::{
     convert::Infallible,
     fs::{remove_file, rename, File},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
 };
 
@@ -22,14 +22,14 @@ use cj_path_util::{
 };
 
 use crate::{
-    def_file_kind,
+    def_file_kind_with_suffix,
     easy_webget::{EasyWebget, GetToFileError},
     file_make::{min_age::WithMinAge, MakeError},
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
-        file_kind::{FileKind, FileName, FilePath},
+        file_kind::{FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
-        kernel_worker::KernelWorker,
+        kernel_worker::{FileKindChecked, KernelWorker},
         mode::Action,
     },
     util::{
@@ -39,7 +39,7 @@ use crate::{
     },
 };
 
-def_file_kind! {
+def_file_kind_with_suffix! {
     {
         /// File name of the file (upstream and locally)
     }
@@ -47,7 +47,7 @@ def_file_kind! {
     "tar.xz"
 }
 
-def_file_kind! {
+def_file_kind_with_suffix! {
     {
         /// Used temporarily locally only, for the unchecked file.
     }
@@ -55,7 +55,7 @@ def_file_kind! {
     "tar.-unchecked"
 }
 
-def_file_kind! {
+def_file_kind_with_suffix! {
     {
         /// Used locally only, for the checked file. Deleted again after
         /// unpacking.
@@ -64,7 +64,7 @@ def_file_kind! {
     "tar"
 }
 
-def_file_kind! {
+def_file_kind_with_suffix! {
     {
         /// File name of the local file for cooldown (one of multiple
         /// for comparison)
@@ -73,7 +73,7 @@ def_file_kind! {
     "tar.sign-cooling"
 }
 
-def_file_kind! {
+def_file_kind_with_suffix! {
     {
         /// File name of the file (upstream and locally), accepted
         /// after cooling and comparison.
@@ -138,19 +138,22 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     fn remote_base_url(&self) -> String;
 
     /// The directory where the unpacked source code should live
-    fn working_directory_path(&self) -> PathBuf;
+    fn working_directory_path(&self) -> FilePath<FileKindChecked>;
 
-    fn file_name<T: FileKind>(&self) -> FileName<T>;
+    fn file_name<T: FileKindWithSuffix>(&self) -> FileName<T>;
 
     // -----------------------------------------------------------------------------
 
-    fn file_path<T: FileKind>(&self, kind: DownloadKind) -> FilePath<T> {
+    fn file_path<T: FileKindWithSuffix>(
+        &self,
+        kind: DownloadKind,
+    ) -> FilePath<T> {
         self.download_dir(kind)
             .append(&*self.file_name::<T>())
             .into()
     }
 
-    fn url<T: FileKind>(&self) -> String {
+    fn url<T: FileKindWithSuffix>(&self) -> String {
         self.remote_base_url() + &self.file_name::<T>()
     }
 
@@ -323,7 +326,10 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     /// downloading/verifying/unpacking a snapshot if missing
     fn get_unpacked(
         &self,
-    ) -> Result<PathBuf, MakeError<Infallible, GetUnpackedActionError>> {
+    ) -> Result<
+        FilePath<FileKindChecked>,
+        MakeError<Infallible, GetUnpackedActionError>,
+    > {
         self.fm(Action::Retrieve).make(
             self.working_directory_path(),
             (),

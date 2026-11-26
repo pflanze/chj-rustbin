@@ -13,11 +13,11 @@ use crate::{
     file_make::{FileMake, MakeError},
     gpg::{GpgKeyRef, KeyType},
     kernel_upgrade::{
-        file_kind::{FileKind, FileName},
+        file_kind::{FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         get_tar_and_unpack::{DownloadKind, GetTarAndUnpack},
         kernel_patch::KernelPatch,
-        kernel_worker::{BuildDirs, KernelWorker},
+        kernel_worker::{BuildDirs, FileKindChecked, KernelWorker},
         mode::Action,
     },
     scripting::linux::kernel_version::KernelVersion,
@@ -99,7 +99,7 @@ impl<'worker> Kernel<'worker> {
             [
                 // Make sure there is an initial file, or `make oldconfig` will
                 // generate a default config which is not going to be useful!
-                linux_path.append(".config"),
+                linux_path.as_ref().append(".config"),
                 // (No need to depend on the mtime of anything else like the
                 // Makefile, since the target is versioned and won't exist from
                 // before updating to this kernel version.)
@@ -111,7 +111,7 @@ impl<'worker> Kernel<'worker> {
                 // (Should this region be redirected into a file? All of the
                 // program's output, right, i.e. set stdout and stderr
                 // temporarily?)
-                ctx.set_cwd(linux_path).cmd("make", ["oldconfig"])?;
+                ctx.set_cwd(&**linux_path).cmd("make", ["oldconfig"])?;
                 std::fs::copy(dependency, target).with_context(|| {
                     anyhow!("copying {dependency:?} to {target:?}")
                 })?;
@@ -139,7 +139,7 @@ impl<'worker> Kernel<'worker> {
                     // program's output, right, i.e. set stdout and stderr
                     // temporarily?)
 
-                    let ctx = ctx.set_cwd(&linux_path);
+                    let ctx = ctx.set_cwd(&*linux_path);
 
                     let j = &format!("-j{num_cores}");
                     ctx.cmd("make", [j])?;
@@ -167,7 +167,7 @@ impl<'worker> Kernel<'worker> {
                     // program's output, right, i.e. set stdout and stderr
                     // temporarily?)
 
-                    let ctx = ctx.set_cwd(&linux_path);
+                    let ctx = ctx.set_cwd(&**linux_path);
 
                     let j = &format!("-j{num_cores}");
                     ctx.cmd("make", [j.as_ref(), "modules_install"])?;
@@ -199,11 +199,11 @@ impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
         self.kernel_directory_url()
     }
 
-    fn working_directory_path(&self) -> PathBuf {
+    fn working_directory_path(&self) -> FilePath<FileKindChecked> {
         self.worker.linux_path()
     }
 
-    fn file_name<T: FileKind>(&self) -> FileName<T> {
+    fn file_name<T: FileKindWithSuffix>(&self) -> FileName<T> {
         format!("linux-{}.{}", self.version(), T::SUFFIX).into()
     }
 }

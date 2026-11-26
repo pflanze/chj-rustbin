@@ -383,7 +383,7 @@ fn run(
         match kernel.get_unpacked() {
             Ok(_path) => (),
             Err(e) => {
-                if let Some(cooling_paths) = e.not_old_enough() {
+                if let Some(cooling_paths) = e.maybe_not_old_enough() {
                     eprintln!(
                         "waiting for paths to cool:\n    {:?}",
                         DebugItems(cooling_paths)

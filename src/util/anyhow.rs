@@ -38,9 +38,9 @@ pub enum OrAnyhowError<E: std::error::Error> {
 }
 
 impl<E: std::error::Error + MakeErrorInfo> MakeErrorInfo for OrAnyhowError<E> {
-    fn not_old_enough(&self) -> Option<&[PathBuf]> {
+    fn maybe_not_old_enough(&self) -> Option<&[PathBuf]> {
         match self {
-            OrAnyhowError::Typed(e) => e.not_old_enough(),
+            OrAnyhowError::Typed(e) => e.maybe_not_old_enough(),
             OrAnyhowError::Anyhow(_) => None,
         }
     }

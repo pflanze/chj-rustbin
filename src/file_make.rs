@@ -1,5 +1,6 @@
 //! A make system (file-based like `make`) for use within Rust programs
 
+pub mod max_age;
 pub mod min_age;
 
 use std::{
@@ -13,6 +14,7 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 
 use crate::{
+    file_make::max_age::MaxAge,
     file_make::min_age::{MinAge, WithMinAge},
     utillib::show_list::ShowList,
 };
@@ -174,7 +176,7 @@ pub enum FileMakeMode {
 /// for the other fields.
 pub struct Make<TargetPath, Dependencies, BuildError, F>
 where
-    TargetPath: AsRef<Path>,
+    TargetPath: AsRef<Path> + MaxAge,
     Dependencies: IntoPathIterator,
     BuildError: std::error::Error + Send + Sync + 'static,
     F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
@@ -184,6 +186,8 @@ where
     pub use_existing_target_on_error: bool,
     /// If given, and `target` exists and newer than its dependencies,
     /// but is older than the given duration, `action` is run anyway.
+    /// Note: `target` itself can also hold a `max_age` value, which
+    /// takes precedence over this.
     pub target_max_age: Option<Duration>,
     /// If given and a build would be needed, instead return
     /// `Err(MakeError::NotOldEnough)` if any of the dependencies does
@@ -224,9 +228,9 @@ impl FileMake {
     pub fn run<TargetPath, Dependencies, DependencyError, BuildError, F>(
         &self,
         make: Make<TargetPath, Dependencies, BuildError, F>,
-    ) -> Result<TargetPath, MakeError<DependencyError, BuildError>>
+    ) -> Result<TargetPath::Inner, MakeError<DependencyError, BuildError>>
     where
-        TargetPath: AsRef<Path>,
+        TargetPath: AsRef<Path> + MaxAge,
         Dependencies: IntoPathIterator,
         DependencyError: std::error::Error + Send + Sync + 'static,
         BuildError: std::error::Error + Send + Sync + 'static,
@@ -298,7 +302,9 @@ impl FileMake {
 
                 let mut reason = "fresh dependencies";
                 if !needs_build {
-                    if let Some(target_max_age) = target_max_age {
+                    if let Some(target_max_age) =
+                        target.max_age().or(target_max_age)
+                    {
                         let target_age =
                             match now.duration_since(target_modified) {
                                 Ok(v) => v,
@@ -336,7 +342,7 @@ impl FileMake {
                     .map_err(MakeError::FileHandling)?,
             },
         }
-        Ok(target)
+        Ok(target.into_inner())
     }
 
     /// Run `build_action` if `target` does not exist or is older than
@@ -349,9 +355,9 @@ impl FileMake {
         target: TargetPath,
         dependencies: Dependencies,
         action: F,
-    ) -> Result<TargetPath, MakeError<DependencyError, BuildError>>
+    ) -> Result<TargetPath::Inner, MakeError<DependencyError, BuildError>>
     where
-        TargetPath: AsRef<Path>,
+        TargetPath: AsRef<Path> + MaxAge,
         Dependencies: IntoPathIterator,
         DependencyError: std::error::Error + Send + Sync + 'static,
         BuildError: std::error::Error + Send + Sync + 'static,

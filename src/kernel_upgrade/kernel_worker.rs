@@ -17,7 +17,7 @@ use regex::bytes::Regex;
 use crate::{
     def_subdirs,
     easy_webget::EasyWebget,
-    file_make::MakeError,
+    file_make::{max_age::MaxAge, MakeError},
     gpg::Gpg,
     kernel_upgrade::{
         kernel::Kernel,
@@ -253,11 +253,11 @@ impl KernelWorker {
     /// Get gpg key if necessary
     ///
     /// `touch_file` is relative to `self.script_context.cwd`!
-    pub(crate) fn get_gpg_key<P: AsRef<Path>>(
+    pub(crate) fn get_gpg_key<P: AsRef<Path> + MaxAge>(
         &self,
         touch_file: P,
         key_fingerprint: &str,
-    ) -> Result<P, MakeError<Infallible, AnyhowError>> {
+    ) -> Result<P::Inner, MakeError<Infallible, AnyhowError>> {
         self.mode.fm(Action::Retrieve).make(
             touch_file,
             (),

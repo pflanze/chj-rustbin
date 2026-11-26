@@ -10,7 +10,7 @@ use std::{
 
 use derive_more::Deref;
 
-use crate::impl_min_age_none;
+use crate::{impl_max_age_none, impl_min_age_none};
 
 pub trait FileKind {
     const SUFFIX: &str;
@@ -70,8 +70,6 @@ def_file_kind! {
     "tar.sign"
 }
 
-impl_min_age_none! {{<T: FileKind>} FilePath<T>}
-
 #[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
@@ -95,6 +93,9 @@ impl<T: FileKind> AsRef<str> for FileName<T> {
 
 #[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
+
+impl_min_age_none! {{T: FileKind} FilePath<T>}
+impl_max_age_none! {{T: FileKind} FilePath<T>}
 
 impl<T: FileKind> FilePath<T> {
     pub fn into_inner(self) -> PathBuf {

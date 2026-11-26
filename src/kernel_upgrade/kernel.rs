@@ -182,7 +182,7 @@ impl<'worker> Kernel<'worker> {
 }
 
 impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
-    const HASHES_SIGNATURE_KEY: GpgKeyRef = KERNEL_TAR_KEY;
+    const TAR_SIGNATURE_KEY: GpgKeyRef = KERNEL_TAR_KEY;
 
     fn worker(&self) -> &'worker KernelWorker {
         self.worker

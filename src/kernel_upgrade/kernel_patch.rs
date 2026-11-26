@@ -42,13 +42,13 @@ impl<'worker> Fm for KernelPatch<'worker> {
 }
 
 impl<'worker> GetHashesAndPatch<'worker> for KernelPatch<'worker> {
-    const HASHES_SIGNATURE_KEY: GpgKeyRef = KERNEL_INCR_KEY;
+    const SUMS_SIGNATURE_KEY: GpgKeyRef = KERNEL_INCR_KEY;
 
     fn worker(&self) -> &'worker KernelWorker {
         self.worker
     }
 
-    fn hashes_and_patches_base_url(&self) -> String {
+    fn sums_and_patches_base_url(&self) -> String {
         self.the_from_version_kernel().kernel_directory_url() + "incr/"
     }
 

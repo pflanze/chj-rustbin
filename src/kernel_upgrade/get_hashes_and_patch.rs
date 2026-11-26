@@ -55,7 +55,7 @@ pub enum GetAndApplyError {
 /// might also be used in the future for the
 /// `https://cdn.kernel.org/pub/linux/kernel/v*.x/patch-*` files.
 pub trait GetHashesAndPatch<'worker>: Fm {
-    const HASHES_SIGNATURE_KEY: GpgKeyRef;
+    const SUMS_SIGNATURE_KEY: GpgKeyRef;
 
     fn worker(&self) -> &'worker KernelWorker;
 
@@ -70,7 +70,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     fn stamps_base_dir(&self) -> &Arc<Path>;
 
     /// Should end in "/"
-    fn hashes_and_patches_base_url(&self) -> String;
+    fn sums_and_patches_base_url(&self) -> String;
 
     // -----------------------------------------------------------------------------
 
@@ -79,12 +79,12 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         self.from_version().patch_filename_to_next()
     }
 
-    fn hashes_asc_url(&self) -> String {
-        self.hashes_and_patches_base_url() + "sha256sums.asc"
+    fn sums_asc_url(&self) -> String {
+        self.sums_and_patches_base_url() + "sha256sums.asc"
     }
 
     /// The unverified file
-    fn get_hashes_asc(
+    fn get_sums_asc(
         &self,
         newer_than_paths: &[&Path],
     ) -> Result<PathBuf, MakeError<AnyhowError, GetToFileError>> {
@@ -94,7 +94,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
             |target, _| {
                 self.worker()
                     .webget()
-                    .get_to_file(&self.hashes_asc_url(), target)
+                    .get_to_file(&self.sums_asc_url(), target)
             },
         )
     }
@@ -104,20 +104,20 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     }
 
     /// Verifies the signature of the hashes list file via gpg
-    fn get_hashes_file(
+    fn get_sums_file(
         &self,
         newer_than_paths: &[&Path],
     ) -> Result<PathBuf, MakeError<AnyhowError, AnyhowError>> {
         self.fm(Action::Retrieve).make(
             self.hashes_base_dir().append("sha256sums"),
             [
-                self.get_hashes_asc(newer_than_paths)
+                self.get_sums_asc(newer_than_paths)
                     .map_err(anyhow::Error::from)
                     .map_err(AnyhowError)?,
                 self.worker()
                     .get_gpg_key(
                         self.get_gpg_key_touch_file().map_err(AnyhowError)?,
-                        &Self::HASHES_SIGNATURE_KEY.key_fingerprint,
+                        &Self::SUMS_SIGNATURE_KEY.key_fingerprint,
                     )
                     .map_err(MakeError::into_make_error)?,
             ],
@@ -127,7 +127,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     .verify_unpack(
                         source,
                         target,
-                        Some(&Self::HASHES_SIGNATURE_KEY),
+                        Some(&Self::SUMS_SIGNATURE_KEY),
                     )
                     .with_context(|| {
                         anyhow!("verifying signature on {source:?}")
@@ -146,11 +146,11 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     /// that's needed to avoid overly many re-retrievals. Also, could
     /// just retry once missing a file in the hash set.)
     fn get_hashes(&self, newer_than_paths: &[&Path]) -> Result<PathFileHashes> {
-        let hashes_path = self.get_hashes_file(newer_than_paths)?;
+        let sums_path = self.get_sums_file(newer_than_paths)?;
 
-        eprintln!("parse {hashes_path:?}");
-        let contents: BString = std::fs::read(&hashes_path)
-            .with_context(|| anyhow!("reading {hashes_path:?}"))?
+        eprintln!("parse {sums_path:?}");
+        let contents: BString = std::fs::read(&sums_path)
+            .with_context(|| anyhow!("reading {sums_path:?}"))?
             .into();
 
         let mut lines: Vec<_> =
@@ -172,7 +172,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         Ok((path, (*hash).to_owned()))
                     },
                     _ =>  bail!(
-                        "file {hashes_path:?} line {} does not contain 2 items split by '  ': \
+                        "file {sums_path:?} line {} does not contain 2 items split by '  ': \
                          {items:?}",
                         i + 1
                     )
@@ -186,7 +186,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     }
 
     fn url(&self) -> String {
-        self.hashes_and_patches_base_url() + &self.file_name()
+        self.sums_and_patches_base_url() + &self.file_name()
     }
 
     /// Fetch or local file if present

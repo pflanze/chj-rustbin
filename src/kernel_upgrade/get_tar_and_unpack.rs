@@ -127,7 +127,7 @@ pub type GetUnpackedActionError = OrAnyhowError<
 >;
 
 pub trait GetTarAndUnpack<'worker>: Fm {
-    const HASHES_SIGNATURE_KEY: GpgKeyRef;
+    const TAR_SIGNATURE_KEY: GpgKeyRef;
 
     fn worker(&self) -> &'worker KernelWorker;
 
@@ -301,7 +301,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
                     .verify(
                         &signature_path,
                         &unchecked_path,
-                        Some(&Self::HASHES_SIGNATURE_KEY),
+                        Some(&Self::TAR_SIGNATURE_KEY),
                     )
                     .with_context(|| {
                         anyhow!(

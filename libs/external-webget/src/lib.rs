@@ -198,7 +198,7 @@ pub struct OtherRequestError {
 #[derive(Debug, thiserror::Error)]
 pub enum RequestError {
     #[error("404 not found")]
-    NotFound,
+    NotFound(Box<str>),
     #[error("running the external web get command: {0:#}")]
     RunningCommand(anyhow::Error),
     #[error("{0}")]
@@ -296,7 +296,7 @@ impl WebGet {
             let what = if let Some(code) = output.status.code() {
                 match self.command.error_reason(code, stderr.as_bstr()) {
                     RequestErrorReason::NotFound => {
-                        return Err(RequestError::NotFound)
+                        return Err(RequestError::NotFound(request.url.as_ref().into()))
                     }
                     RequestErrorReason::Other => format!("exit code {code}"),
                 }

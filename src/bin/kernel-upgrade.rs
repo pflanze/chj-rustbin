@@ -437,11 +437,11 @@ fn run(
                     MakeError::Dependency(GetAndApplyError::GetChecked(
                         MakeError::Dependency(MakeError::BuildAction(
                             GetToFileError::RequestError(
-                                RequestError::NotFound,
+                                RequestError::NotFound(url),
                             ),
                         )),
                     )) => {
-                        eprintln!("upstream has no patch at {}", patch.url());
+                        eprintln!("upstream has no patch at {url}");
                         break;
                     }
                     _ => Err(e).context("getting and applying kernel patch")?,

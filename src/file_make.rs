@@ -4,6 +4,7 @@ pub mod max_age;
 pub mod min_age;
 
 use std::{
+    collections::HashSet,
     convert::Infallible,
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -14,8 +15,11 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 
 use crate::{
-    file_make::max_age::MaxAge,
-    file_make::min_age::{MinAge, WithMinAge},
+    file_make::{
+        max_age::MaxAge,
+        min_age::{MinAge, WithMinAge},
+    },
+    sync::lock_anyway::LockAnyway,
     utillib::show_list::ShowList,
 };
 
@@ -210,10 +214,19 @@ where
     pub action: F,
 }
 
+pub type ShownTargets = Arc<Mutex<HashSet<PathBuf>>>;
+
 /// General context for running make
 #[derive(Debug, Clone, Default)]
 pub struct FileMake {
     pub mode: FileMakeMode,
+    /// Targets for which "is up to date" has been shown, to avoid
+    /// printing duplicates when the same target is needed again from
+    /// multiple places. Targets are added when when up to date is
+    /// shown, and removed again when subsequently something else is
+    /// shown. (Introduces indeterminism in output, but what else
+    /// could be done?)
+    pub shown_targets: ShownTargets,
     /// Collected errors from when the `use_existing_target_on_error`
     /// field of `Make` is true and an action returned an error. If
     /// unset, `use_existing_target_on_error` is assumed to be false
@@ -318,9 +331,16 @@ impl FileMake {
                 }
 
                 if needs_build {
+                    self.shown_targets.lock_anyway().remove(target_ref);
                     build(true, reason)?;
                 } else {
-                    eprintln!("target {target_ref:?} is up to date");
+                    if self
+                        .shown_targets
+                        .lock_anyway()
+                        .insert(target_ref.to_owned())
+                    {
+                        eprintln!("target {target_ref:?} is up to date");
+                    }
                 }
             }
             Err(e) => match e.kind() {

@@ -6,6 +6,7 @@ pub mod min_age;
 use std::{
     collections::HashMap,
     convert::Infallible,
+    fmt::Display,
     io::ErrorKind,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -20,6 +21,7 @@ use crate::{
         min_age::{MinAge, WithMinAge},
     },
     sync::lock_anyway::LockAnyway,
+    util::display_vec::DebugItems,
     utillib::show_list::ShowList,
 };
 
@@ -41,11 +43,23 @@ where
     NotOldEnough(Vec<PathBuf>),
 }
 
+pub struct CoolDownMessage<'t>(pub &'t [PathBuf]);
+
+impl<'t> Display for CoolDownMessage<'t> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "waiting for {} to cool down", DebugItems(self.0))
+    }
+}
+
 pub trait MakeErrorInfo {
     /// Returns the paths that were not old enough, if the error
     /// (directly or via its nested types) actually represents a
     /// `MakeError::NotOldEnough` error
     fn maybe_not_old_enough(&self) -> Option<&[PathBuf]>;
+
+    fn maybe_cool_down_message(&self) -> Option<CoolDownMessage<'_>> {
+        self.maybe_not_old_enough().map(CoolDownMessage)
+    }
 }
 
 impl<DependencyError, BuildError> MakeErrorInfo

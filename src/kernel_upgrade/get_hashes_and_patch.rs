@@ -34,7 +34,7 @@ use crate::{
     },
     path::add_ext::AddExt,
     scripting::linux::kernel_version::KernelVersion,
-    util::{anyhow::AnyhowError, link_ops::link_rename},
+    util::{anyhow::AnyhowError, as_os_str::AsOsStr, link_ops::link_rename},
 };
 
 pub const LINUX_PATCHING_EXTENSION: &str = "patching";
@@ -242,24 +242,26 @@ pub trait GetHashesAndPatch<'worker>: Fm {
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [source] = dependencies;
 
-                let target_filename = target.file_name().ok_or_else(|| {
-                    anyhow!("can't get file_name for {target:?}")
-                })?;
+                let target_filename =
+                    target.file_name().with_context(|| {
+                        anyhow!("getting file_name for {target:?}")
+                    })?;
 
                 // First see if we have an existing file that might suit us
                 let old_hashes = self.get_hashes(&[])?;
                 let new_hashes;
 
-                let sum_expected =
-                    if let Some(sum) = old_hashes.0.get(target_filename) {
-                        sum
-                    } else {
-                        // Have to actually get a sums file newer than the patch
-                        new_hashes = self.get_hashes(&[source])?;
-                        new_hashes.0.get(target_filename).ok_or_else(|| {
-                            anyhow!("missing hash for file {target:?}")
-                        })?
-                    };
+                let sum_expected = if let Some(sum) =
+                    old_hashes.0.get(target_filename.as_os_str())
+                {
+                    sum
+                } else {
+                    // Have to actually get a sums file newer than the patch
+                    new_hashes = self.get_hashes(&[source])?;
+                    new_hashes.0.get(target_filename.as_os_str()).ok_or_else(
+                        || anyhow!("missing hash for file {target:?}"),
+                    )?
+                };
 
                 let sum = self.worker().script_context().sha256sum(source)?;
 

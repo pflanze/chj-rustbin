@@ -33,6 +33,7 @@ use chj_rustbin::{
 use external_webget::RequestError;
 use fancy_duration::FancyDuration;
 use glob::Pattern;
+use into_cow_path::IntoCowPath;
 use libc::uid_t;
 use nix::unistd::{getuid, Uid};
 
@@ -342,11 +343,12 @@ fn run(
                 let dir = linux_path
                     .parent()
                     .ok_or_else(|| anyhow!("no parent for {linux_path:?}"))?;
-                let file_name = linux_path.file_name().ok_or_else(|| {
-                    anyhow!("no file_name for {linux_path:?}")
+                let file_name = linux_path.file_name().with_context(|| {
+                    anyhow!("getting file_name for {linux_path:?}")
                 })?;
                 let extended_escaped_file_name = Pattern::escape(
                     file_name
+                        .as_path()
                         .add_ext(LINUX_PATCHING_EXTENSION)?
                         .to_str()
                         .ok_or_else(|| anyhow!("why?"))?,

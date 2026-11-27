@@ -72,9 +72,27 @@ pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
 impl_min_age_none! {{T: FileKind} FilePath<T>}
 impl_max_age_none! {{T: FileKind} FilePath<T>}
 
+#[derive(Debug, thiserror::Error)]
+pub enum FileNameError {
+    #[error("path has no file name")]
+    NoFileName,
+    #[error("file name is not unicode")]
+    NotUnicode,
+}
+
 impl<T: FileKind> FilePath<T> {
     pub fn into_inner(self) -> PathBuf {
         self.1
+    }
+
+    pub fn file_name(&self) -> Result<FileName<T>, FileNameError> {
+        let Some(os) = self.1.file_name() else {
+            Err(FileNameError::NoFileName)?
+        };
+        let Some(s) = os.to_str() else {
+            Err(FileNameError::NotUnicode)?
+        };
+        Ok(s.to_owned().into())
     }
 }
 

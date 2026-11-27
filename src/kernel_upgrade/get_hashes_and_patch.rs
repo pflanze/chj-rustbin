@@ -6,38 +6,73 @@
 //! in it.
 
 use std::{
-    collections::HashMap,
     convert::Infallible,
-    ffi::{OsStr, OsString},
     fs::remove_file,
-    path::{Path, PathBuf},
+    io::Write,
+    path::Path,
     process::{Child, Command, Stdio},
     sync::Arc,
+    time::Duration,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
-use bstr::{BStr, BString, ByteSlice};
-use cj_path_util::path_util::AppendToPath;
+use anyhow::{anyhow, Context, Result};
+use bstr::ByteSlice;
+use cj_path_util::{
+    path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
+};
 
 use crate::{
-    def_file_kind_with_suffix, def_from_file_kind_to_file_kind,
+    def_file_kind, def_file_kind_with_suffix, def_from_file_kind_to_file_kind,
     easy_webget::{EasyWebget, GetToFileError},
-    file_make::MakeError,
+    file_make::{max_age::WithMaxAge, min_age::WithMinAge, MakeError},
     gpg::{Gpg, GpgKeyRef},
     io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},
     kernel_upgrade::{
+        check_same_content::{check_same_content, IsCooling},
         file_kind::{FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
+        get_tar_and_unpack::DownloadKind,
         kernel::Kernel,
         kernel_worker::{FileKindChecked, KernelWorker},
         mode::Action,
+        path_file_hashes::PathFileHashes,
     },
     path::add_ext::AddExt,
     scripting::linux::kernel_version::KernelVersion,
-    util::{anyhow::AnyhowError, as_os_str::AsOsStr, link_ops::link_rename},
+    util::{
+        anyhow::{AnyhowError, OrAnyhowError},
+        link_ops::link_rename,
+    },
 };
 
+pub type GetPossiblyCooledHashFileError = MakeError<
+    MakeError<AnyhowError, AnyhowError>,
+    MakeError<AnyhowError, AnyhowError>,
+>;
+
+pub type GetCheckedError = MakeError<
+    MakeError<Infallible, GetToFileError>,
+    OrAnyhowError<MakeError<GetPossiblyCooledHashFileError, AnyhowError>>,
+>;
+
+pub type GetAndApplyError =
+    MakeError<OrAnyhowError<GetCheckedError>, AnyhowError>;
+
 pub const LINUX_PATCHING_EXTENSION: &str = "patching";
+
+def_file_kind! {
+    {
+        /// (Remote and) local kind for the sha256sums.asc file
+    }
+    FileKindSumsAsc
+}
+
+def_file_kind! {
+    {
+        /// Local kind for the 'unpacked' sha256sums file
+    }
+    FileKindSumsChecked
+}
 
 def_file_kind_with_suffix! {
     {
@@ -59,18 +94,27 @@ def_file_kind_with_suffix! {
 
 def_from_file_kind_to_file_kind! {FileKindPatchXzChecked => FileKindChecked}
 
-/// Map a relative path to the SHA-256 hash hex string
-pub struct PathFileHashes(pub(crate) HashMap<OsString, BString>);
-
-#[derive(Debug, thiserror::Error)]
-pub enum GetAndApplyError {
-    #[error("{0:#}")]
-    GetChecked(
-        #[from] MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
-    ),
-    #[error("{0:#}")]
-    Anyhow(#[from] anyhow::Error),
+def_file_kind_with_suffix! {
+    {
+        /// Path to a file with the hash for one file,
+        /// signature-checked but not cooled
+    }
+    FileKindHashFileCooling,
+    "cooling"
 }
+
+impl IsCooling for FileKindHashFileCooling {}
+
+def_file_kind_with_suffix! {
+    {
+        /// Path to a file with the hash for one file, fully checked
+        /// including possible cooling
+    }
+    FileKindHashFileChecked,
+    "checked"
+}
+
+def_from_file_kind_to_file_kind! {FileKindHashFileChecked => FileKindChecked}
 
 /// Get patch hashes and verify the signature on them, as well as the
 /// patch files themselves.
@@ -80,7 +124,10 @@ pub enum GetAndApplyError {
 /// might also be used in the future for the
 /// `https://cdn.kernel.org/pub/linux/kernel/v*.x/patch-*` files.
 pub trait GetHashesAndPatch<'worker>: Fm {
-    const SUMS_SIGNATURE_KEY: GpgKeyRef;
+    /// Key info, and how long until the key should be re-retrieved
+    /// from the keyserver (perhaps this should be part of `GpgKeyRef`
+    /// and handled by `Gpg` itself somehow, but how to store stamps?)
+    const SUMS_SIGNATURE_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>);
 
     fn worker(&self) -> &'worker KernelWorker;
 
@@ -88,7 +135,9 @@ pub trait GetHashesAndPatch<'worker>: Fm {
 
     fn to_version(&self) -> KernelVersion;
 
-    fn hashes_base_dir(&self) -> &Arc<Path>;
+    fn sum_files_tmp_dir(&self) -> &Arc<Path>;
+
+    fn hashes_dir(&self, kind: DownloadKind) -> &Arc<Path>;
 
     fn patches_base_dir(&self) -> &Arc<Path>;
 
@@ -111,12 +160,13 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     /// The unverified file
     fn get_sums_asc(
         &self,
-        newer_than_paths: &[&Path],
-    ) -> Result<PathBuf, MakeError<AnyhowError, GetToFileError>> {
+        newer_than_paths: &[FilePath<FileKindPatchXzUnchecked>],
+    ) -> Result<FilePath<FileKindSumsAsc>, MakeError<AnyhowError, GetToFileError>>
+    {
         self.fm(Action::Retrieve).make(
-            self.hashes_base_dir().append("sha256sums.asc"),
+            self.sum_files_tmp_dir().append("sha256sums.asc").into(),
             newer_than_paths,
-            |target, _| {
+            |target: &FilePath<FileKindSumsAsc>, _| {
                 self.worker()
                     .webget()
                     .get_to_file(&self.sums_asc_url(), target)
@@ -124,36 +174,41 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         )
     }
 
-    fn get_gpg_key_touch_file(&self) -> Result<PathBuf> {
-        Ok(self.hashes_base_dir().append(".get_gpg_key"))
-    }
-
-    /// Verifies the signature of the hashes list file via gpg
+    /// The file generated by gpg and placed only after successful
+    /// signature verification
     fn get_sums_file(
         &self,
-        newer_than_paths: &[&Path],
-    ) -> Result<PathBuf, MakeError<AnyhowError, AnyhowError>> {
+        newer_than_paths: &[FilePath<FileKindPatchXzUnchecked>],
+    ) -> Result<
+        FilePath<FileKindSumsChecked>,
+        MakeError<AnyhowError, AnyhowError>,
+    > {
+        let (key, key_max_age) = &Self::SUMS_SIGNATURE_KEY_AND_MAX_AGE;
+        let key_fingerprint = &key.key_fingerprint;
+        let gpg_key_stamp = WithMaxAge {
+            max_age: *key_max_age,
+            target: self
+                .sum_files_tmp_dir()
+                .append(format!(".get_gpg_key-{key_fingerprint}",)),
+        };
+
         self.fm(Action::Retrieve).make(
-            self.hashes_base_dir().append("sha256sums"),
+            self.sum_files_tmp_dir().append("sha256sums").into(),
             [
                 self.get_sums_asc(newer_than_paths)
                     .map_err(anyhow::Error::from)
-                    .map_err(AnyhowError)?,
+                    .map_err(AnyhowError)?
+                    .into_inner(),
                 self.worker()
-                    .get_gpg_key(
-                        self.get_gpg_key_touch_file().map_err(AnyhowError)?,
-                        &Self::SUMS_SIGNATURE_KEY.key_fingerprint,
-                    )
+                    .get_gpg_key(gpg_key_stamp, key_fingerprint)
                     .map_err(MakeError::into_make_error)?,
             ],
-            |target, dependencies| -> Result<(), AnyhowError> {
+            |target: &FilePath<FileKindSumsChecked>,
+             dependencies|
+             -> Result<(), AnyhowError> {
                 let [source, _keystamp] = dependencies;
                 Gpg::default()
-                    .verify_unpack(
-                        source,
-                        target,
-                        Some(&Self::SUMS_SIGNATURE_KEY),
-                    )
+                    .verify_unpack(source, target, Some(key))
                     .with_context(|| {
                         anyhow!("verifying signature on {source:?}")
                     })?;
@@ -162,51 +217,119 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         )
     }
 
-    /// Downloads, verifies and parses the sha256sum file.
-    ///
-    /// Give all the patch file paths you want to use the
-    /// `PathFileHashes` on, so that the sha256sum is re-retrieved if
-    /// any of them is newer! (Thankfully the hashes are only needed
-    /// after getting a new patch file, so, file based caching is all
-    /// that's needed to avoid overly many re-retrievals. Also, could
-    /// just retry once missing a file in the hash set.)
-    fn get_hashes(&self, newer_than_paths: &[&Path]) -> Result<PathFileHashes> {
-        let sums_path = self.get_sums_file(newer_than_paths)?;
-
-        eprintln!("parse {sums_path:?}");
-        let contents: BString = std::fs::read(&sums_path)
-            .with_context(|| anyhow!("reading {sums_path:?}"))?
-            .into();
-
-        let mut lines: Vec<_> =
-            contents.split(|c| *c == b'\n' || *c == b'\r').collect();
-        if lines.last() == Some(&b"".as_slice()) {
-            lines.pop();
-        }
-
-        let table = lines.iter()
-            .enumerate()
-            .map(|(i, line)|-> Result<(_, _)> {
-                let line = line.as_bstr();
-                let items : Vec<&BStr> = line.split_str(b"  ").map(|b| b.as_bstr()).collect();
-                match items.as_slice() {
-                    [hash, path] => {
-                        // Uff. Only on Unix, and only from slices, *then* to_owned.
-                        use std::os::unix::ffi::OsStrExt;
-                        let path = OsStr::from_bytes(path).to_owned();
-                        Ok((path, (*hash).to_owned()))
-                    },
-                    _ =>  bail!(
-                        "file {sums_path:?} line {} does not contain 2 items split by '  ': \
-                         {items:?}",
-                        i + 1
-                    )
-                }
-            }).collect::<Result<HashMap<OsString, BString>>>()?;
-        Ok(PathFileHashes(table))
+    fn hashes_file_path<Kind: FileKindWithSuffix>(
+        &self,
+        for_file_name: &FileName<FileKindPatchXzChecked>,
+        kind: DownloadKind,
+    ) -> FilePath<Kind> {
+        let for_file_name = for_file_name.as_str();
+        let suffix = Kind::SUFFIX;
+        self.hashes_dir(kind)
+            .append(format!("{for_file_name}.{suffix}"))
+            .into()
     }
 
-    fn file_path<Kind: FileKindWithSuffix>(&self) -> FilePath<Kind> {
+    /// Get the signature-verified hash for one particular file name,
+    /// not cooled.
+    fn get_hash_file(
+        &self,
+        newer_than_paths: &[FilePath<FileKindPatchXzUnchecked>],
+        for_file_name: &FileName<FileKindPatchXzChecked>,
+        kind: DownloadKind,
+    ) -> Result<
+        FilePath<FileKindHashFileCooling>,
+        MakeError<AnyhowError, AnyhowError>,
+    > {
+        self.fm(Action::Retrieve).make(
+            self.hashes_file_path::<FileKindHashFileCooling>(
+                for_file_name,
+                kind,
+            ),
+            [self.get_sums_file(newer_than_paths)?],
+            |target, dependencies| -> Result<(), AnyhowError> {
+                let [sums_path] = dependencies;
+                let hashes = PathFileHashes::load(sums_path)?;
+                let Some(hash) = hashes.get(for_file_name) else {
+                    Err(anyhow!(
+                        "sums file {sums_path:?} does not contain \
+                         an entry for file {for_file_name:?}"
+                    ))?
+                };
+                (|| -> Result<()> {
+                    let mut tmp =
+                        unbuffered_temp_file_for(target.as_path(), None)?;
+                    tmp.write_all(hash)?;
+                    tmp.flush()?;
+                    tmp.persist()?;
+                    Ok(())
+                })()
+                .with_context(|| anyhow!("writing file {target:?}"))?;
+                Ok(())
+            },
+        )
+    }
+
+    /// Get the signature-verified hash for one particular file name, with cooling
+    fn get_possibly_cooled_hash_file(
+        &self,
+        newer_than_paths: &[FilePath<FileKindPatchXzUnchecked>],
+        for_file_name: &FileName<FileKindPatchXzChecked>,
+    ) -> Result<FilePath<FileKindHashFileChecked>, GetPossiblyCooledHashFileError>
+    {
+        // This follows `fn get_possibly_cooled_signature` in
+        // `get_tar_and_unpack.rs`; should come up with an
+        // abstraction?
+
+        let dependency = self.get_hash_file(
+            newer_than_paths,
+            for_file_name,
+            DownloadKind::Normal,
+        )?;
+        if let Some(cool_down) = self.worker().cool_down() {
+            let min_age = Some(cool_down);
+            self.fm(Action::Retrieve).make(
+                self.hashes_file_path::<FileKindHashFileChecked>(
+                    for_file_name,
+                    DownloadKind::Second
+                ),
+                [
+                    // Only accept if old enough
+                    WithMinAge {
+                        min_age,
+                        dependency,
+                    },
+                ],
+                |target, dependencies| -> Result<(), MakeError<AnyhowError, AnyhowError>>
+                {
+                    let [first] = dependencies;
+                    let second =
+                        self.get_hash_file(
+                        newer_than_paths,
+                        for_file_name,
+                        DownloadKind::Second,
+                    )?;
+                    // Check that upstream didn't change the hash
+                    check_same_content(&first.dependency, &second)
+                        .map_err(AnyhowError)?;
+                    link_rename(&second, &target)
+                        .with_context(|| anyhow!(
+                            "link_rename {second:?} to {target:?}"
+                        ))
+                        .map_err(AnyhowError)?;
+                    Ok(())
+                }
+            )
+        } else {
+            // (Same comment as in `get_tar_and_unpack.rs`:)
+            // Return uncooled file as user doesn't request
+            // cooling. Do *not* link or copy (rather, just
+            // type-change) so that later runs still go through the
+            // cooling when the user requests it, OK?
+            Ok(dependency.into_inner().into())
+        }
+    }
+
+    fn patches_file_path<Kind: FileKindWithSuffix>(&self) -> FilePath<Kind> {
         self.patches_base_dir()
             .append(self.file_name::<Kind>().into_inner())
             .into()
@@ -224,80 +347,90 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         FilePath<FileKindPatchXzUnchecked>,
         MakeError<Infallible, GetToFileError>,
     > {
-        self.fm(Action::Retrieve)
-            .make(self.file_path(), (), |target, ()| {
+        self.fm(Action::Retrieve).make(
+            self.patches_file_path(),
+            (),
+            |target, ()| {
                 self.worker().webget().get_to_file(&self.url(), target)
-            })
+            },
+        )
     }
 
     fn get_checked(
         &self,
-    ) -> Result<
-        FilePath<FileKindPatchXzChecked>,
-        MakeError<MakeError<Infallible, GetToFileError>, AnyhowError>,
-    > {
+    ) -> Result<FilePath<FileKindPatchXzChecked>, GetCheckedError> {
+        // Outer level
         self.fm(Action::Retrieve).make(
-            self.file_path(),
+            self.patches_file_path(),
             [self.get_unchecked()?],
-            |target, dependencies| -> Result<(), AnyhowError> {
-                let [source] = dependencies;
-
+            |target, dependencies| -> Result<(),
+                                             OrAnyhowError<MakeError<GetPossiblyCooledHashFileError,
+                                                                     AnyhowError>>> {
+                let [unchecked_patch_path] = dependencies;
                 let target_filename =
                     target.file_name().with_context(|| {
                         anyhow!("getting file_name for {target:?}")
                     })?;
+                // Nesting make calls here so that we can pass
+                // `unchecked_patch_path` or just `dependencies` to
+                // `get_possibly_cooled_hash_file` (OK could do
+                // outside, too, but then also don't need up to date
+                // hashes if checked target already exists?)
 
-                // First see if we have an existing file that might suit us
-                let old_hashes = self.get_hashes(&[])?;
-                let new_hashes;
+                // Inner level
+                self.fm(Action::Retrieve)
+                    .make::<_, _, GetPossiblyCooledHashFileError, AnyhowError, _>(
+                        target,
+                        [self
+                            .get_possibly_cooled_hash_file(
+                                dependencies,
+                                &target_filename,
+                            )
+                            .map_err(MakeError::Dependency)
+                            .map_err(OrAnyhowError::Typed)?
+                        ],
+                        |_target_again, dependencies| -> Result<(), AnyhowError> {
+                            let [hash_file_path] = dependencies;
+                            let contents = std::fs::read(hash_file_path)
+                                .with_context(|| anyhow!("reading file {hash_file_path:?}"))?;
+                            let sum_expected = contents.trim_ascii().as_bstr();
+                            let sum = self.worker().script_context()
+                                .sha256sum(unchecked_patch_path)?;
 
-                let sum_expected = if let Some(sum) =
-                    old_hashes.0.get(target_filename.as_os_str())
-                {
-                    sum
-                } else {
-                    // Have to actually get a sums file newer than the patch
-                    new_hashes = self.get_hashes(&[source])?;
-                    new_hashes.0.get(target_filename.as_os_str()).ok_or_else(
-                        || anyhow!("missing hash for file {target:?}"),
-                    )?
-                };
+                            if sum_expected == sum.as_bytes() {
+                                eprintln!(
+                                    "hashes for {target:?} match: {sum_expected} == {sum}"
+                                );
 
-                let sum = self.worker().script_context().sha256sum(source)?;
-
-                if sum_expected == sum.as_bytes() {
-                    eprintln!(
-                        "hashes for {target:?} match: {sum_expected} == {sum}"
-                    );
-
-                    // Do not use rename--it would lead to re-fetching of
-                    // the dependency! `link_rename` is fine as
-                    // `webget.get_to_file` uses a tempfile-rename
-                    // approach, hence never mutates the hard-linked file.
-                    link_rename(source, target).with_context(|| {
-                        anyhow!("linking {source:?} to {target:?}")
-                    })?;
-                    Ok(())
-                } else {
-                    Err(anyhow!(
-                        "hashes do not match for {target:?}: \
-                         expected {sum_expected}, got {sum}"
-                    ))?
-                }
+                                // Do not use rename--it would lead to re-fetching of
+                                // the dependency! `link_rename` is fine as
+                                // `webget.get_to_file` uses a tempfile-rename
+                                // approach, hence never mutates the hard-linked file.
+                                link_rename(unchecked_patch_path, target).with_context(|| {
+                                    anyhow!("linking {unchecked_patch_path:?} to {target:?}")
+                                })?;
+                                Ok(())
+                            } else {
+                                Err(anyhow!(
+                                    "hashes do not match for {target:?}: \
+                                     expected {sum_expected}, got {sum}"
+                                ))?
+                            }
+                        },
+                    ).map_err(OrAnyhowError::Typed)?;
+                Ok(())
             },
         )
     }
 
     /// Returns the new `Kernel` instead of its path (it's in the old
     /// place)
-    fn get_and_apply(
-        &self,
-    ) -> Result<Kernel<'worker>, MakeError<GetAndApplyError, AnyhowError>> {
+    fn get_and_apply(&self) -> Result<Kernel<'worker>, GetAndApplyError> {
         let current_version = self
             .worker()
             .get_current_kernel_from_makefile()
             .context("checking kernel version before applying patch")
-            .map_err(GetAndApplyError::Anyhow)?;
+            .map_err(OrAnyhowError::Anyhow)?;
         let to_version = self.to_version();
         let target = self
             .stamps_base_dir()
@@ -311,9 +444,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
             target,
             [
                 self.worker().linux_path(),
-                self.get_checked()
-                    .map_err(GetAndApplyError::GetChecked)?
-                    .into(),
+                self.get_checked().map_err(OrAnyhowError::Typed)?.into(),
             ],
             |target, dependencies| -> Result<_, AnyhowError> {
                 let [_linux_path, checked_patch_path] = dependencies;

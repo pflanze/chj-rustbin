@@ -1,4 +1,5 @@
 use std::{
+    convert::Infallible,
     fmt::Display,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -11,12 +12,13 @@ use clap::Parser;
 
 use chj_rustbin::{
     easy_webget::GetToFileError,
-    file_make::{MakeError, MakeErrorInfo},
+    file_make::{CoolDownMessage, MakeError, MakeErrorInfo},
     kernel_upgrade::{
         get_hashes_and_patch::{
             GetAndApplyError, GetHashesAndPatch, LINUX_PATCHING_EXTENSION,
         },
         get_tar_and_unpack::GetTarAndUnpack,
+        kernel::Kernel,
         kernel_worker::{KernelWorker, KernelWorkerError, KernelWorkerOpts},
         mode::{Action, Mode},
     },
@@ -24,7 +26,8 @@ use chj_rustbin::{
     script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
     util::{
-        display_vec::{DebugItems, DisplayItems},
+        anyhow::OrAnyhowError,
+        display_vec::DisplayItems,
         network_interface::{external_interfaces, SummarizeAs},
         num_hardware_threads::num_hardware_threads,
     },
@@ -331,6 +334,31 @@ fn run(
         opts.mode,
     )?;
 
+    // Prepare return value for finishing when cooling is needed
+    let with_cooling = |change: ReportKind,
+                        cooling_paths: &[PathBuf],
+                        cooling_kernel: Kernel<'_>| {
+        eprintln!("{}", CoolDownMessage(cooling_paths));
+
+        // (Ugly to have this heavy logic here and in a
+        // ~similar again way later on)
+        let cooling_kernel_version = cooling_kernel.version().clone();
+        let running_kernel_version = running_kernel_version.clone();
+        let upgrade_needed = if cooling_kernel_version == running_kernel_version
+        {
+            UpgradeNeeded::No {
+                running_kernel_version,
+            }
+        } else {
+            UpgradeNeeded::NoButPendingCooldown {
+                running_kernel_version,
+                cooling_kernel_version,
+            }
+        };
+
+        Ok((change, upgrade_needed))
+    };
+
     let linux_path = worker.linux_path();
     let mut current_kernel = if linux_path.exists() {
         worker.get_current_kernel_from_makefile()?
@@ -383,28 +411,8 @@ fn run(
         match kernel.get_unpacked() {
             Ok(_path) => (),
             Err(e) => {
-                if let Some(cooling_paths) = e.maybe_not_old_enough() {
-                    eprintln!(
-                        "waiting for paths to cool:\n    {}",
-                        DebugItems(cooling_paths)
-                    );
-
-                    // (Ugly to have this heavy logic here and in a
-                    // ~similar again way later on)
-                    let cooling_kernel_version = kernel.version().clone();
-                    let upgrade_needed =
-                        if cooling_kernel_version == running_kernel_version {
-                            UpgradeNeeded::No {
-                                running_kernel_version,
-                            }
-                        } else {
-                            UpgradeNeeded::NoButPendingCooldown {
-                                running_kernel_version,
-                                cooling_kernel_version,
-                            }
-                        };
-
-                    return Ok((ReportKind::NoChange, upgrade_needed));
+                if let Some(paths) = e.maybe_not_old_enough() {
+                    return with_cooling(ReportKind::NoChange, paths, kernel);
                 } else {
                     Err(e).context("getting unpacked kernel")?;
                 }
@@ -413,54 +421,141 @@ fn run(
         kernel
     };
 
-    let mut num_updates = 0;
+    let mut num_updates_fetched = 0;
+    let mut num_updates_applied = 0;
+    let mut cooling_paths = None;
 
     if opts.mode.do_retrieve() {
-        loop {
-            eprintln!("current kernel = {}", current_kernel.version());
+        let Err(e) =
+            (|| -> Result<Infallible, OrAnyhowError<GetAndApplyError>> {
+                // Retrieve and apply as far as possible, if
+                // application isn't possible, still continue to
+                // retrieve till the end of the upstream chain (to get
+                // the files early so they can cool down). Thus have a
+                // second iteration variable for the latter (for the
+                // actual incrementing, whereas `current_kernel` is
+                // only written to until that ends).
+                let mut do_apply = true;
+                let mut local_current_kernel = current_kernel.clone();
+                loop {
+                    if do_apply {
+                        eprintln!(
+                            "current kernel = {}",
+                            current_kernel.version()
+                        );
 
-            if opts.mode.do_make_oldconfig() {
-                current_kernel
-                    .make_oldconfig()
-                    .context("running make oldconfig")?;
-            } else {
-                eprintln!(
-                    "skipping `make oldconfig` since running in {} mode",
-                    opts.mode
-                );
-            }
-
-            let patch = current_kernel.the_patch_to_the_next_point_version();
-            current_kernel = match patch.get_and_apply() {
-                Ok(kernel) => kernel,
-                Err(e) => match &e {
-                    MakeError::Dependency(GetAndApplyError::GetChecked(
-                        MakeError::Dependency(MakeError::BuildAction(
-                            GetToFileError::RequestError(
-                                RequestError::NotFound(url),
-                            ),
-                        )),
-                    )) => {
-                        eprintln!("upstream has no patch at {url}");
-                        break;
+                        if opts.mode.do_make_oldconfig() {
+                            // There are no cooling errors here as no
+                            // changes are being applied.
+                            current_kernel
+                                .make_oldconfig()
+                                .context("running make oldconfig")?;
+                        } else {
+                            eprintln!(
+                                "skipping `make oldconfig` since running in {} mode",
+                                opts.mode
+                            );
+                        }
                     }
-                    _ => Err(e).context("getting and applying kernel patch")?,
-                },
-            };
 
-            num_updates += 1;
+                    let patch = local_current_kernel
+                        .the_patch_to_the_next_point_version();
+                    if do_apply {
+                        match patch.get_and_apply() {
+                            Ok(kernel) => {
+                                current_kernel = kernel;
+                                num_updates_applied += 1;
+                            }
+                            Err(e) => {
+                                if let Some(paths) = e.maybe_not_old_enough() {
+                                    // Stop applying further patches
+                                    // from here onwards (even if they
+                                    // are old enough, since this
+                                    // kernel has not been applied so
+                                    // it would fail--OK *should* just
+                                    // fail in not old enough again
+                                    // since it should first want to
+                                    // apply the older patch but
+                                    // currently it doesn't work that
+                                    // way)
+                                    do_apply = false;
+                                    cooling_paths = Some(paths.to_vec());
+                                    eprintln!("{}", CoolDownMessage(paths));
+                                } else {
+                                    Err(OrAnyhowError::Typed(e))?
+                                }
+                            }
+                        }
+                    } else {
+                        match patch.get_checked() {
+                            Ok(_path) => (),
+                            Err(e) => {
+                                if let Some(paths) = e.maybe_not_old_enough() {
+                                    eprintln!("{}", CoolDownMessage(paths));
+                                } else {
+                                    // Wrap the error to get to the
+                                    // same error type as above
+                                    // (ugh?):
+                                    //
+                                    // pub type GetAndApplyError =
+                                    //     MakeError<OrAnyhowError<GetCheckedError>, AnyhowError>;
+                                    Err(OrAnyhowError::Typed(
+                                        MakeError::Dependency(
+                                            OrAnyhowError::Typed(e),
+                                        ),
+                                    ))?
+                                }
+                            }
+                        }
+                    }
+
+                    // In all cases, move the local cursor forward
+                    local_current_kernel = local_current_kernel
+                        .worker()
+                        .kernel_with_version(patch.to_version());
+
+                    num_updates_fetched += 1;
+                }
+            })();
+
+        // No need to check since that has been caught locally in the
+        // loop already
+        // if let Some(paths) = e.maybe_not_old_enough() {
+        //     return with_cooling(paths, current_kernel);
+        // }
+
+        match &e {
+            OrAnyhowError::Typed(MakeError::Dependency(
+                OrAnyhowError::Typed(MakeError::Dependency(
+                    MakeError::BuildAction(GetToFileError::RequestError(
+                        RequestError::NotFound(url),
+                    )),
+                )),
+            )) => {
+                eprintln!("upstream has no patch at {url:?}");
+            }
+            _ => Err(e).context("getting and applying kernel patch")?,
         }
 
-        println!("kernel-upgrade: executed {num_updates} steps of patch version updates.");
+        // (todo: plurality)
+        println!(
+            "kernel-upgrade: fetched or checked {num_updates_fetched} \
+             patch(es), applied {num_updates_applied}"
+        );
 
+        // Check whether the retrieved version of the kernel is one of
+        // the officially stable ones
         if opts.check_stable {
             let stable_kernel_versions =
                 worker.webget_stable_kernel_versions()?;
             let cur = current_kernel.version();
-            if !stable_kernel_versions.contains(cur) {
+            if !stable_kernel_versions
+                .iter()
+                .any(|stable| stable.on_patchlevel() == cur.on_patchlevel())
+            {
                 Err(anyhow!(
-                    "the current kernel version {cur} \
-                     is not one of the indicated stable versions: {}",
+                    "the current kernel version {cur} is not on \
+                     one of the indicated stable version tracks: {}",
                     DisplayItems(&stable_kernel_versions)
                 ))?
             }
@@ -482,21 +577,33 @@ fn run(
         );
     }
 
-    let change = if num_updates == 0 {
+    let change = if num_updates_applied == 0 {
         ReportKind::NoChange
     } else {
         ReportKind::NewKernelReady
     };
 
     let reboot_needed = if current_kernel.version() > &running_kernel_version {
+        // (This message has precedence over
+        // `UpgradeNeeded::NoButPendingCooldown` (cooling))
         UpgradeNeeded::Upgrade {
             from: running_kernel_version,
             to: current_kernel.version().clone(),
             base_path: current_kernel.worker().base_dir().into_arc_path(),
         }
     } else {
-        UpgradeNeeded::No {
-            running_kernel_version,
+        if let Some(cooling_paths) = cooling_paths {
+            // Early return to avoid running into cooling error again
+            // in `do_install` below (would have to analyze the error
+            // again, there). Note: this path is not taken if there is
+            // a need to install/reboot into `current_kernel` as
+            // detected above; this means coolings are kept silence in
+            // that case.
+            return with_cooling(change, &cooling_paths, current_kernel);
+        } else {
+            UpgradeNeeded::No {
+                running_kernel_version,
+            }
         }
     };
 

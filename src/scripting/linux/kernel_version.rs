@@ -195,6 +195,25 @@ impl KernelVersion {
         }
     }
 
+    /// Drops or sets to 0 sublevel, extraversion and packageversion,
+    /// thus only version and patchlevel remain
+    pub fn on_patchlevel(&self) -> Self {
+        let Self {
+            version,
+            patchlevel,
+            sublevel: _,
+            extraversion: _,
+            packageversion: _,
+        } = self;
+        Self {
+            version: *version,
+            patchlevel: *patchlevel,
+            sublevel: 0,
+            extraversion: None,
+            packageversion: None,
+        }
+    }
+
     pub fn sublevels(&self, other: &Self) -> Result<(u16, u16)> {
         if self.version != other.version {
             bail!("major version fields are not equal, {} vs. {} (in {self} vs. {other})",

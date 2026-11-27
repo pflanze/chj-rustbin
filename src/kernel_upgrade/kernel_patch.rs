@@ -1,19 +1,25 @@
-use std::{borrow::Cow, path::Path, sync::Arc};
+use std::{borrow::Cow, path::Path, sync::Arc, time::Duration};
 
 use crate::{
     file_make::FileMake,
     gpg::{GpgKeyRef, KeyType},
     kernel_upgrade::{
-        fm::Fm, get_hashes_and_patch::GetHashesAndPatch, kernel::Kernel,
+        fm::Fm, get_hashes_and_patch::GetHashesAndPatch,
+        get_tar_and_unpack::DownloadKind, kernel::Kernel,
         kernel_worker::KernelWorker, mode::Action,
     },
     scripting::linux::kernel_version::KernelVersion,
 };
 
-const KERNEL_INCR_KEY: GpgKeyRef = GpgKeyRef {
-    key_type: KeyType::RSA,
-    key_fingerprint: Cow::Borrowed("B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1"),
-};
+const KERNEL_INCR_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>) = (
+    GpgKeyRef {
+        key_type: KeyType::RSA,
+        key_fingerprint: Cow::Borrowed(
+            "B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1",
+        ),
+    },
+    Some(Duration::from_secs(30 * 60)),
+);
 
 #[derive(Debug)]
 pub struct KernelPatch<'worker> {
@@ -42,7 +48,8 @@ impl<'worker> Fm for KernelPatch<'worker> {
 }
 
 impl<'worker> GetHashesAndPatch<'worker> for KernelPatch<'worker> {
-    const SUMS_SIGNATURE_KEY: GpgKeyRef = KERNEL_INCR_KEY;
+    const SUMS_SIGNATURE_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>) =
+        KERNEL_INCR_KEY_AND_MAX_AGE;
 
     fn worker(&self) -> &'worker KernelWorker {
         self.worker
@@ -52,8 +59,16 @@ impl<'worker> GetHashesAndPatch<'worker> for KernelPatch<'worker> {
         self.the_from_version_kernel().kernel_directory_url() + "incr/"
     }
 
-    fn hashes_base_dir(&self) -> &Arc<Path> {
-        self.worker().incr_patches_dirs().hashes()
+    fn sum_files_tmp_dir(&self) -> &Arc<Path> {
+        self.worker().incr_patches_dirs().sums_files_tmp()
+    }
+
+    fn hashes_dir(&self, kind: DownloadKind) -> &Arc<Path> {
+        let dirs = self.worker().incr_patches_dirs();
+        match kind {
+            DownloadKind::Normal => dirs.hashes_first(),
+            DownloadKind::Second => dirs.hashes_second(),
+        }
     }
 
     fn patches_base_dir(&self) -> &Arc<Path> {

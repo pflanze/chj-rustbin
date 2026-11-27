@@ -29,7 +29,7 @@ const KERNEL_TAR_KEY: GpgKeyRef = GpgKeyRef {
     key_fingerprint: Cow::Borrowed("647F28654894E3BD457199BE38DBBDC86092693E"),
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Kernel<'worker> {
     pub(crate) worker: &'worker KernelWorker,
     pub(crate) version: KernelVersion,

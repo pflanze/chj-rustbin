@@ -1,0 +1,35 @@
+use anyhow::{anyhow, Context, Result};
+use bstr::ByteSlice;
+
+use crate::{
+    kernel_upgrade::file_kind::{FileKind, FilePath},
+    util::anyhow::AnyhowError,
+};
+
+pub trait IsCooling {}
+
+pub fn check_same_content<Kind: FileKind + IsCooling>(
+    first: &FilePath<Kind>,
+    second: &FilePath<Kind>,
+) -> Result<()> {
+    let first = first.as_ref();
+    let second = second.as_ref();
+    let a = std::fs::read(first)
+        .with_context(|| anyhow!("reading the first signature file, {first:?}"))
+        .map_err(AnyhowError)?;
+    let b = std::fs::read(second)
+        .with_context(|| {
+            anyhow!("reading the second signature file, {second:?}")
+        })
+        .map_err(AnyhowError)?;
+    if a != b {
+        Err(AnyhowError(anyhow!(
+            "signature file has changed:\n\
+             {first:?}:\n{:?}\n\
+             {second:?}:\n{:?}\n",
+            a.as_bstr(),
+            b.as_bstr()
+        )))?
+    }
+    Ok(())
+}

@@ -16,7 +16,6 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
-use bstr::ByteSlice;
 use cj_path_util::{
     path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
 };
@@ -27,6 +26,7 @@ use crate::{
     file_make::{min_age::WithMinAge, MakeError},
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
+        check_same_content::{check_same_content, IsCooling},
         file_kind::{FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         kernel_worker::{FileKindChecked, KernelWorker},
@@ -73,6 +73,8 @@ def_file_kind_with_suffix! {
     "tar.sign-cooling"
 }
 
+impl IsCooling for FileKindTarSignatureCooling {}
+
 def_file_kind_with_suffix! {
     {
         /// File name of the file (upstream and locally), accepted
@@ -80,32 +82,6 @@ def_file_kind_with_suffix! {
     }
     FileKindTarSignature,
     "tar.sign"
-}
-
-fn check_same_content(
-    first: &FilePath<FileKindTarSignatureCooling>,
-    second: &FilePath<FileKindTarSignatureCooling>,
-) -> Result<()> {
-    let first = first.as_ref();
-    let second = second.as_ref();
-    let a = std::fs::read(first)
-        .with_context(|| anyhow!("reading the first signature file, {first:?}"))
-        .map_err(AnyhowError)?;
-    let b = std::fs::read(second)
-        .with_context(|| {
-            anyhow!("reading the second signature file, {second:?}")
-        })
-        .map_err(AnyhowError)?;
-    if a != b {
-        Err(AnyhowError(anyhow!(
-            "signature file has changed:\n\
-             {first:?}:\n{:?}\n\
-             {second:?}:\n{:?}\n",
-            a.as_bstr(),
-            b.as_bstr()
-        )))?
-    }
-    Ok(())
 }
 
 #[derive(Debug, Clone, Copy)]

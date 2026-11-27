@@ -56,9 +56,17 @@ def_subdirs! {pub TarsDirs =>
 def_subdirs! {pub IncrPatchesDirs =>
               // Downloaded patch files
               files,
-              // The files in `hashes` are replaced with newer files
-              // as newer files above are downloaded
-              hashes,
+              // Download dir for hash files and their signatures
+              // (`sha256sums` and `sha256sums.asc`) before splitting;
+              // this is temporary since they are being mutated and
+              // re-retrieved often.
+              sums_files_tmp,
+              // Contains one file per each used hash from the sums
+              // file, initial retrieval.
+              hashes_first,
+              // Contains one file per each used hash from the sums
+              // file, second retrieval for cooldown.
+              hashes_second,
               // Patch versions applied to the linux dir
               applied_stamp,
 }

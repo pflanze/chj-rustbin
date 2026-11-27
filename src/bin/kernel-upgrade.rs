@@ -385,7 +385,7 @@ fn run(
             Err(e) => {
                 if let Some(cooling_paths) = e.maybe_not_old_enough() {
                     eprintln!(
-                        "waiting for paths to cool:\n    {:?}",
+                        "waiting for paths to cool:\n    {}",
                         DebugItems(cooling_paths)
                     );
 

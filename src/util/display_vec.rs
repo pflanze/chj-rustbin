@@ -29,7 +29,7 @@ where
     &'s Seq: IntoIterator,
     <&'s Seq as IntoIterator>::Item: Debug;
 
-impl<'s, Seq: ?Sized> Debug for DebugItems<'s, Seq>
+impl<'s, Seq: ?Sized> Display for DebugItems<'s, Seq>
 where
     &'s Seq: IntoIterator,
     <&'s Seq as IntoIterator>::Item: Debug,

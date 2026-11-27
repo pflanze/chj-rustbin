@@ -4,7 +4,7 @@ pub mod max_age;
 pub mod min_age;
 
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     convert::Infallible,
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -214,18 +214,15 @@ where
     pub action: F,
 }
 
-pub type ShownTargets = Arc<Mutex<HashSet<PathBuf>>>;
+pub type ShownTargets = Arc<Mutex<HashMap<PathBuf, Option<&'static str>>>>;
 
 /// General context for running make
 #[derive(Debug, Clone, Default)]
 pub struct FileMake {
     pub mode: FileMakeMode,
-    /// Targets for which "is up to date" has been shown, to avoid
-    /// printing duplicates when the same target is needed again from
-    /// multiple places. Targets are added when when up to date is
-    /// shown, and removed again when subsequently something else is
-    /// shown. (Introduces indeterminism in output, but what else
-    /// could be done?)
+    /// The last-shown message for each target, to avoid printing
+    /// duplicates when the same target is needed again from multiple
+    /// places.
     pub shown_targets: ShownTargets,
     /// Collected errors from when the `use_existing_target_on_error`
     /// field of `Make` is true and an action returned an error. If
@@ -235,6 +232,32 @@ pub struct FileMake {
 }
 
 impl FileMake {
+    fn possibly_show_make_message(
+        &self,
+        target_ref: &Path,
+        building_with_reason: Option<&'static str>,
+    ) {
+        let do_show;
+        {
+            let mut shown_targets = self.shown_targets.lock_anyway();
+            if let Some(m) = shown_targets.get_mut(target_ref) {
+                do_show = *m != building_with_reason;
+                *m = building_with_reason;
+            } else {
+                shown_targets
+                    .insert(target_ref.to_owned(), building_with_reason);
+                do_show = true;
+            };
+        }
+        if do_show {
+            if let Some(reason) = building_with_reason {
+                eprintln!("making target {target_ref:?} ({reason})");
+            } else {
+                eprintln!("target {target_ref:?} is up to date");
+            }
+        }
+    }
+
     /// Run `build_action` if `target` does not exist or is older than any
     /// of the paths in `dependencies`.
     ///
@@ -261,7 +284,7 @@ impl FileMake {
         let now = SystemTime::now();
 
         let target_ref = target.as_ref();
-        let build = |target_exists: bool, reason: &str| {
+        let build = |target_exists: bool, reason: &'static str| {
             match self.mode {
                 FileMakeMode::Build => (),
                 FileMakeMode::ReportMissing => {
@@ -271,7 +294,7 @@ impl FileMake {
                 }
             }
 
-            eprintln!("making target {target_ref:?} ({reason})");
+            self.possibly_show_make_message(target_ref, Some(reason));
             match action(&target, &dependencies) {
                 Ok(()) => Ok(()),
                 Err(e) => {
@@ -331,16 +354,9 @@ impl FileMake {
                 }
 
                 if needs_build {
-                    self.shown_targets.lock_anyway().remove(target_ref);
                     build(true, reason)?;
                 } else {
-                    if self
-                        .shown_targets
-                        .lock_anyway()
-                        .insert(target_ref.to_owned())
-                    {
-                        eprintln!("target {target_ref:?} is up to date");
-                    }
+                    self.possibly_show_make_message(target_ref, None);
                 }
             }
             Err(e) => match e.kind() {

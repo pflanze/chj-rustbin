@@ -37,7 +37,7 @@ impl<'worker> KernelPatch<'worker> {
 
 impl<'worker> Fm for KernelPatch<'worker> {
     fn fm(&self, for_action: Action) -> FileMake {
-        self.worker.mode().fm(for_action)
+        self.worker().fm(for_action)
     }
 }
 

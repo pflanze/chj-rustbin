@@ -12,7 +12,7 @@ use regex::bytes::Regex;
 use crate::{
     def_file_kind, def_subdirs,
     easy_webget::EasyWebget,
-    file_make::{max_age::MaxAge, MakeError},
+    file_make::{max_age::MaxAge, FileMake, MakeError, ShownTargets},
     gpg::Gpg,
     kernel_upgrade::{
         file_kind::FilePath,
@@ -78,6 +78,8 @@ pub struct KernelWorker {
     mode: Mode,
     cool_down: Option<Duration>,
     script_context: ScriptContext,
+    shown_targets: ShownTargets,
+    // dirs
     main_dirs: MainDirs,
     tars_dirs: TarsDirs,
     incr_patches_dirs: IncrPatchesDirs,
@@ -173,6 +175,7 @@ impl KernelWorker {
             mode,
             cool_down,
             script_context,
+            shown_targets: Default::default(),
             main_dirs,
             tars_dirs,
             incr_patches_dirs,
@@ -201,8 +204,8 @@ impl KernelWorker {
     pub fn script_context(&self) -> &ScriptContext {
         &self.script_context
     }
-    pub fn mode(&self) -> Mode {
-        self.mode
+    pub fn fm(&self, for_action: Action) -> FileMake {
+        self.mode.fm(for_action, &self.shown_targets)
     }
 
     pub fn base_dir(&self) -> &Path {
@@ -263,7 +266,7 @@ impl KernelWorker {
         touch_file: P,
         key_fingerprint: &str,
     ) -> Result<P::Inner, MakeError<Infallible, AnyhowError>> {
-        self.mode.fm(Action::Retrieve).make(
+        self.fm(Action::Retrieve).make(
             touch_file,
             (),
             |target, _dependencies| -> Result<(), AnyhowError> {

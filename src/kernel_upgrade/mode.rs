@@ -14,7 +14,7 @@ use std::fmt::Display;
 use anyhow::{bail, Result};
 use nix::unistd::Uid;
 
-use crate::file_make::{FileMake, FileMakeMode};
+use crate::file_make::{FileMake, FileMakeMode, ShownTargets};
 
 /// Each successive action implies all of the former except the
 /// `Install` only implies the former if `allow_root_builds` is true
@@ -122,14 +122,20 @@ impl Mode {
 
     /// A `FileMake` in the suitable mode (build vs. check-only) for
     /// the given action for this operation mode
-    pub fn fm(&self, for_action: Action) -> FileMake {
+    pub fn fm(
+        &self,
+        for_action: Action,
+        shown_targets: &ShownTargets,
+    ) -> FileMake {
         let build = || FileMake {
             mode: FileMakeMode::Build,
-            ..Default::default()
+            shown_targets: shown_targets.clone(),
+            ignored_errors: Default::default(),
         };
         let check = || FileMake {
             mode: FileMakeMode::ReportMissing,
-            ..Default::default()
+            shown_targets: shown_targets.clone(),
+            ignored_errors: Default::default(),
         };
         if self.allow_install_only() {
             match for_action {

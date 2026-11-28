@@ -250,7 +250,11 @@ impl KernelVersion {
     pub fn patch_filename_to_next<Kind: FileKindWithSuffix>(
         &self,
     ) -> FileName<Kind> {
-        format!("patch-{self}-{}.{}", self.sublevel + 1, Kind::SUFFIX).into()
+        Kind::name(format!(
+            "patch-{self}-{}.{}",
+            self.sublevel + 1,
+            Kind::SUFFIX
+        ))
     }
 }
 

@@ -28,7 +28,7 @@ use crate::{
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
         check_same_content::{check_same_content, IsCooling},
-        file_kind::{FileKindWithSuffix, FileName, FilePath},
+        file_kind::{FileKind, FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         kernel_worker::{FileKindChecked, KernelWorker},
         mode::Action,
@@ -130,9 +130,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         &self,
         kind: DownloadKind,
     ) -> FilePath<T> {
-        self.download_dir(kind)
-            .append(&*self.file_name::<T>())
-            .into()
+        T::path(self.download_dir(kind).append(&*self.file_name::<T>()))
     }
 
     fn url<T: FileKindWithSuffix>(&self) -> String {
@@ -198,7 +196,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
             // cooling. Do *not* link or copy (rather, just
             // type-change) so that later runs still go through the
             // cooling when the user requests it, OK?
-            Ok(dependency.into_inner().into())
+            Ok(FileKindTarSignature::path(dependency.into_inner()))
         }
     }
 
@@ -287,13 +285,12 @@ pub trait GetTarAndUnpack<'worker>: Fm {
             self.file_path::<FileKindTarChecked>(DownloadKind::Normal),
             [
                 self.get_possibly_cooled_signature()
-                    .map_err(OrAnyhowError::Typed)?,
-                // XX wow shouldn't allow easy `into()` protected types!
+                    .map_err(OrAnyhowError::Typed)?
+                    .into_inner(),
                 self.worker()
                     .get_gpg_key(gpg_key_stamp, key_fingerprint)
                     .context("getting gpg key")
-                    .map_err(OrAnyhowError::Anyhow)?
-                    .into(),
+                    .map_err(OrAnyhowError::Anyhow)?,
             ],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [signature_path, _gpg_stamp] = dependencies;

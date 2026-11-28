@@ -12,7 +12,14 @@ use derive_more::Deref;
 
 use crate::{impl_max_age_none, impl_min_age_none};
 
-pub trait FileKind {}
+pub trait FileKind: Sized {
+    fn name(name: String) -> FileName<Self> {
+        FileName::new(name)
+    }
+    fn path(path: PathBuf) -> FilePath<Self> {
+        FilePath::new(path)
+    }
+}
 
 #[macro_export]
 macro_rules! def_file_kind {
@@ -49,14 +56,20 @@ macro_rules! def_file_kind_with_suffix {
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
 impl<T: FileKind> FileName<T> {
+    /// Give a file name the specified file kind. Careful, this is a
+    /// security sensitive operation.
+    ///
+    /// This function is not put into the `From` trait to avoid
+    /// accidental conversions (esp. `into()`).
+    ///
+    /// For an alternative, also see `T::name` from the `FileKind`
+    /// trait.
+    pub fn new(value: String) -> Self {
+        Self(PhantomData, value)
+    }
+
     pub fn into_inner(self) -> String {
         self.1
-    }
-}
-
-impl<T: FileKind> From<String> for FileName<T> {
-    fn from(value: String) -> Self {
-        Self(PhantomData, value)
     }
 }
 
@@ -81,6 +94,17 @@ pub enum FileNameError {
 }
 
 impl<T: FileKind> FilePath<T> {
+    /// Give a path the specified file kind. Careful, this is a
+    /// security sensitive operation.
+    ///
+    /// This function is not put into the `From` trait to avoid
+    /// accidental conversions (esp. `into()`).
+    ///
+    /// For an alternative, also see `T::path` from the `FileKind` trait.
+    pub fn new(value: PathBuf) -> Self {
+        Self(PhantomData, value)
+    }
+
     pub fn into_inner(self) -> PathBuf {
         self.1
     }
@@ -92,13 +116,7 @@ impl<T: FileKind> FilePath<T> {
         let Some(s) = os.to_str() else {
             Err(FileNameError::NotUnicode)?
         };
-        Ok(s.to_owned().into())
-    }
-}
-
-impl<T: FileKind> From<PathBuf> for FilePath<T> {
-    fn from(value: PathBuf) -> Self {
-        Self(PhantomData, value)
+        Ok(FileName::new(s.to_owned()))
     }
 }
 
@@ -127,14 +145,14 @@ macro_rules! def_from_file_kind_to_file_kind {
         impl From<FileName<$K0>> for FileName<$K1>
         {
             fn from(value: FileName<$K0>) -> Self {
-                value.into_inner().into()
+                Self::new(value.into_inner())
             }
         }
 
         impl From<FilePath<$K0>> for FilePath<$K1>
         {
             fn from(value: FilePath<$K0>) -> Self {
-                value.into_inner().into()
+                Self::new(value.into_inner())
             }
         }
     }

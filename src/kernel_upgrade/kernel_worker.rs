@@ -15,7 +15,7 @@ use crate::{
     file_make::{max_age::MaxAge, FileMake, MakeError, ShownTargets},
     gpg::Gpg,
     kernel_upgrade::{
-        file_kind::FilePath,
+        file_kind::{FileKind, FilePath},
         kernel::Kernel,
         mode::{Action, Mode},
     },
@@ -228,7 +228,7 @@ impl KernelWorker {
     // Really needed *here* vs. in the proper subsystem? Actually in
     // quite a few places, messy?
     pub fn linux_path(&self) -> FilePath<FileKindChecked> {
-        self.main_dirs.build().append("linux").into()
+        FileKindChecked::path(self.main_dirs.build().append("linux"))
     }
 
     /// The version of the kernel in the directory at `linux_path()`

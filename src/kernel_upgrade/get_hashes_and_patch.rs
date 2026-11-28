@@ -29,7 +29,7 @@ use crate::{
     io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},
     kernel_upgrade::{
         check_same_content::{check_same_content, IsCooling},
-        file_kind::{FileKindWithSuffix, FileName, FilePath},
+        file_kind::{FileKind, FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         get_tar_and_unpack::DownloadKind,
         kernel::Kernel,
@@ -164,7 +164,9 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     ) -> Result<FilePath<FileKindSumsAsc>, MakeError<AnyhowError, GetToFileError>>
     {
         self.fm(Action::Retrieve).make(
-            self.sum_files_tmp_dir().append("sha256sums.asc").into(),
+            FileKindSumsAsc::path(
+                self.sum_files_tmp_dir().append("sha256sums.asc"),
+            ),
             newer_than_paths,
             |target: &FilePath<FileKindSumsAsc>, _| {
                 self.worker()
@@ -195,7 +197,9 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         };
 
         self.fm(Action::Retrieve).make(
-            self.sum_files_tmp_dir().append("sha256sums").into(),
+            FileKindSumsChecked::path(
+                self.sum_files_tmp_dir().append("sha256sums"),
+            ),
             [
                 self.get_sums_asc(newer_than_paths)
                     .map_err(anyhow::Error::from)
@@ -205,9 +209,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     .get_gpg_key(gpg_key_stamp, key_fingerprint)
                     .map_err(MakeError::into_make_error)?,
             ],
-            |target: &FilePath<FileKindSumsChecked>,
-             dependencies|
-             -> Result<(), AnyhowError> {
+            |target, dependencies| -> Result<(), AnyhowError> {
                 let [source, _keystamp] = dependencies;
                 Gpg::default()
                     .verify_unpack(source, target, Some(key))
@@ -226,9 +228,10 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     ) -> FilePath<Kind> {
         let for_file_name = for_file_name.as_str();
         let suffix = Kind::SUFFIX;
-        self.hashes_dir(kind)
-            .append(format!("{for_file_name}.{suffix}"))
-            .into()
+        Kind::path(
+            self.hashes_dir(kind)
+                .append(format!("{for_file_name}.{suffix}")),
+        )
     }
 
     /// Get the signature-verified hash for one particular file name,
@@ -327,14 +330,15 @@ pub trait GetHashesAndPatch<'worker>: Fm {
             // cooling. Do *not* link or copy (rather, just
             // type-change) so that later runs still go through the
             // cooling when the user requests it, OK?
-            Ok(dependency.into_inner().into())
+            Ok(FileKindHashFileChecked::path(dependency.into_inner()))
         }
     }
 
     fn patches_file_path<Kind: FileKindWithSuffix>(&self) -> FilePath<Kind> {
-        self.patches_base_dir()
-            .append(self.file_name::<Kind>().into_inner())
-            .into()
+        Kind::path(
+            self.patches_base_dir()
+                .append(self.file_name::<Kind>().into_inner()),
+        )
     }
 
     fn url(&self) -> String {

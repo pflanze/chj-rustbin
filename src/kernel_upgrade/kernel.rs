@@ -214,6 +214,6 @@ impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
     }
 
     fn file_name<T: FileKindWithSuffix>(&self) -> FileName<T> {
-        format!("linux-{}.{}", self.version(), T::SUFFIX).into()
+        T::name(format!("linux-{}.{}", self.version(), T::SUFFIX))
     }
 }

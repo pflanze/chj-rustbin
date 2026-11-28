@@ -421,7 +421,8 @@ fn run(
         kernel
     };
 
-    let mut num_updates_fetched = 0;
+    let mut num_updates_fetched_or_checked = 0;
+    let mut num_updates_cooling = 0;
     let mut num_updates_applied = 0;
     let mut cooling_paths = None;
 
@@ -481,6 +482,7 @@ fn run(
                                     do_apply = false;
                                     cooling_paths = Some(paths.to_vec());
                                     eprintln!("{}", CoolDownMessage(paths));
+                                    num_updates_cooling += 1;
                                 } else {
                                     Err(OrAnyhowError::Typed(e))?
                                 }
@@ -492,6 +494,7 @@ fn run(
                             Err(e) => {
                                 if let Some(paths) = e.maybe_not_old_enough() {
                                     eprintln!("{}", CoolDownMessage(paths));
+                                    num_updates_cooling += 1;
                                 } else {
                                     // Wrap the error to get to the
                                     // same error type as above
@@ -514,7 +517,7 @@ fn run(
                         .worker()
                         .kernel_with_version(patch.to_version());
 
-                    num_updates_fetched += 1;
+                    num_updates_fetched_or_checked += 1;
                 }
             })();
 
@@ -539,8 +542,11 @@ fn run(
 
         // (todo: plurality)
         println!(
-            "kernel-upgrade: fetched or checked {num_updates_fetched} \
-             patch(es), applied {num_updates_applied}"
+            "kernel-upgrade: \
+             fetched or checked {num_updates_fetched_or_checked} patch(es), \
+             of which \
+             {num_updates_cooling} are cooling \
+             and {num_updates_applied} were applied"
         );
 
         // Check whether the retrieved version of the kernel is one of

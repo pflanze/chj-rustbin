@@ -225,7 +225,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         )
     }
 
-    fn hashes_file_path<Kind: FileKindWithSuffix>(
+    fn hash_file_path<Kind: FileKindWithSuffix>(
         &self,
         for_file_name: &FileName<FileKindPatchXzChecked>,
         kind: DownloadKind,
@@ -250,10 +250,13 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         MakeError<AnyhowError, AnyhowError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.hashes_file_path::<FileKindHashFileCooling>(
-                for_file_name,
-                kind,
-            ),
+            WithAgeing {
+                ageing: Some(Ageing::Persistent),
+                target: self.hash_file_path::<FileKindHashFileCooling>(
+                    for_file_name,
+                    kind,
+                ),
+            },
             [self.get_sums_file(newer_than_paths)?],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [sums_path] = dependencies;
@@ -265,8 +268,10 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     ))?
                 };
                 (|| -> Result<()> {
-                    let mut tmp =
-                        unbuffered_temp_file_for(target.as_path(), None)?;
+                    let mut tmp = unbuffered_temp_file_for(
+                        target.target.as_path(),
+                        None,
+                    )?;
                     tmp.write_all(hash)?;
                     tmp.flush()?;
                     tmp.persist()?;
@@ -297,7 +302,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         if let Some(cool_down) = self.worker().cool_down() {
             let min_age = Some(cool_down);
             self.fm(Action::Retrieve).make(
-                self.hashes_file_path::<FileKindHashFileChecked>(
+                self.hash_file_path::<FileKindHashFileChecked>(
                     for_file_name,
                     DownloadKind::Second
                 ),

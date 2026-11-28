@@ -150,7 +150,10 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         MakeError<Infallible, GetToFileError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.file_path::<FileKindTarSignatureCooling>(kind),
+            WithAgeing {
+                ageing: Some(Ageing::Persistent),
+                target: self.file_path::<FileKindTarSignatureCooling>(kind),
+            },
             (),
             |target, ()| {
                 self.worker()

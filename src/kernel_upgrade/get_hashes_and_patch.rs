@@ -24,7 +24,11 @@ use cj_path_util::{
 use crate::{
     def_file_kind, def_file_kind_with_suffix, def_from_file_kind_to_file_kind,
     easy_webget::{EasyWebget, GetToFileError},
-    file_make::{max_age::WithMaxAge, min_age::WithMinAge, MakeError},
+    file_make::{
+        min_age::WithMinAge,
+        target_info::{Ageing, WithAgeing},
+        MakeError,
+    },
     gpg::{Gpg, GpgKeyRef},
     io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},
     kernel_upgrade::{
@@ -187,8 +191,8 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     > {
         let (key, key_max_age) = &Self::SUMS_SIGNATURE_KEY_AND_MAX_AGE;
         let key_fingerprint = &key.key_fingerprint;
-        let gpg_key_stamp = WithMaxAge {
-            max_age: *key_max_age,
+        let gpg_key_stamp = WithAgeing {
+            ageing: (*key_max_age).map(Ageing::MaxAge),
             target: self
                 .worker()
                 .incr_patches_dirs()

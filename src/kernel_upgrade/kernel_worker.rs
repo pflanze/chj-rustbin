@@ -12,7 +12,7 @@ use regex::bytes::Regex;
 use crate::{
     def_file_kind, def_subdirs,
     easy_webget::EasyWebget,
-    file_make::{max_age::MaxAge, FileMake, MakeError, ShownTargets},
+    file_make::{target_info::TargetInfo, FileMake, MakeError, ShownTargets},
     gpg::Gpg,
     kernel_upgrade::{
         file_kind::{FileKind, FilePath},
@@ -273,7 +273,7 @@ impl KernelWorker {
     /// Get gpg key if necessary
     ///
     /// `touch_file` is relative to `self.script_context.cwd`!
-    pub(crate) fn get_gpg_key<P: AsRef<Path> + MaxAge>(
+    pub(crate) fn get_gpg_key<P: AsRef<Path> + TargetInfo>(
         &self,
         touch_file: P,
         key_fingerprint: &str,

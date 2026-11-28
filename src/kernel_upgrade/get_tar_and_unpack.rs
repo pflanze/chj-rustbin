@@ -24,7 +24,11 @@ use cj_path_util::{
 use crate::{
     def_file_kind_with_suffix,
     easy_webget::{EasyWebget, GetToFileError},
-    file_make::{max_age::WithMaxAge, min_age::WithMinAge, MakeError},
+    file_make::{
+        min_age::WithMinAge,
+        target_info::{Ageing, WithAgeing},
+        MakeError,
+    },
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
         check_same_content::{check_same_content, IsCooling},
@@ -270,8 +274,8 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         // Much copy-paste from `src/kernel_upgrade/get_hashes_and_patch.rs`
         let (key, key_max_age) = &Self::TAR_SIGNATURE_KEY_AND_MAX_AGE;
         let key_fingerprint = &key.key_fingerprint;
-        let gpg_key_stamp = WithMaxAge {
-            max_age: *key_max_age,
+        let gpg_key_stamp = WithAgeing {
+            ageing: (*key_max_age).map(Ageing::MaxAge),
             target: self
                 .worker()
                 .tars_dirs()

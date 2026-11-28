@@ -1,7 +1,7 @@
 //! A make system (file-based like `make`) for use within Rust programs
 
-pub mod max_age;
 pub mod min_age;
+pub mod target_info;
 
 use std::{
     collections::HashMap,
@@ -17,8 +17,8 @@ use anyhow::{anyhow, Context, Result};
 
 use crate::{
     file_make::{
-        max_age::MaxAge,
         min_age::{MinAge, WithMinAge},
+        target_info::{Ageing, TargetInfo},
     },
     sync::lock_anyway::LockAnyway,
     util::display_vec::DebugItems,
@@ -194,7 +194,7 @@ pub enum FileMakeMode {
 /// for the other fields.
 pub struct Make<TargetPath, Dependencies, BuildError, F>
 where
-    TargetPath: AsRef<Path> + MaxAge,
+    TargetPath: AsRef<Path> + TargetInfo,
     Dependencies: IntoPathIterator,
     BuildError: std::error::Error + Send + Sync + 'static,
     F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
@@ -206,7 +206,7 @@ where
     /// but is older than the given duration, `action` is run anyway.
     /// Note: `target` itself can also hold a `max_age` value, which
     /// takes precedence over this.
-    pub target_max_age: Option<Duration>,
+    pub target_ageing: Option<Ageing>,
     /// If given and a build would be needed, instead return
     /// `Err(MakeError::NotOldEnough)` if any of the dependencies does
     /// not reach at least the specified age (cool down period). Note
@@ -280,7 +280,7 @@ impl FileMake {
         make: Make<TargetPath, Dependencies, BuildError, F>,
     ) -> Result<TargetPath::Inner, MakeError<DependencyError, BuildError>>
     where
-        TargetPath: AsRef<Path> + MaxAge,
+        TargetPath: AsRef<Path> + TargetInfo,
         Dependencies: IntoPathIterator,
         DependencyError: std::error::Error + Send + Sync + 'static,
         BuildError: std::error::Error + Send + Sync + 'static,
@@ -288,7 +288,7 @@ impl FileMake {
     {
         let Make {
             use_existing_target_on_error,
-            target_max_age,
+            target_ageing,
             dependency_min_age,
             target,
             dependencies,
@@ -341,33 +341,40 @@ impl FileMake {
                     })
                     .map_err(MakeError::FileHandling)?;
 
-                let mut needs_build = check_dependencies(
-                    &dependencies,
-                    dependency_min_age,
-                    now,
-                    Some(target_modified),
-                )
-                .map_err(MakeError::FileHandling)?
-                .into_needs_build()?;
+                let maybe_reason = {
+                    let needs_build = check_dependencies(
+                        &dependencies,
+                        dependency_min_age,
+                        now,
+                        Some(target_modified),
+                    )
+                    .map_err(MakeError::FileHandling)?
+                    .into_needs_build()?;
 
-                let mut reason = "fresh dependencies";
-                if !needs_build {
-                    if let Some(target_max_age) =
-                        target.max_age().or(target_max_age)
+                    match target.ageing().or(target_ageing).unwrap_or_default()
                     {
-                        let target_age =
-                            match now.duration_since(target_modified) {
-                                Ok(v) => v,
-                                Err(_) => Duration::from_secs(0),
-                            };
-                        if target_age > target_max_age {
-                            needs_build = true;
-                            reason = "aged out";
+                        Ageing::None => {
+                            needs_build.then_some("fresh dependencies")
                         }
+                        Ageing::MaxAge(max_age) => {
+                            if needs_build {
+                                Some("fresh dependencies")
+                            } else {
+                                let target_age = now
+                                    .duration_since(target_modified)
+                                    .unwrap_or(Duration::from_secs(0));
+                                if target_age > max_age {
+                                    Some("aged out")
+                                } else {
+                                    None
+                                }
+                            }
+                        }
+                        Ageing::Persistent => None,
                     }
-                }
+                };
 
-                if needs_build {
+                if let Some(reason) = maybe_reason {
                     build(true, reason)?;
                 } else {
                     self.possibly_show_make_message(target_ref, None);
@@ -407,7 +414,7 @@ impl FileMake {
         action: F,
     ) -> Result<TargetPath::Inner, MakeError<DependencyError, BuildError>>
     where
-        TargetPath: AsRef<Path> + MaxAge,
+        TargetPath: AsRef<Path> + TargetInfo,
         Dependencies: IntoPathIterator,
         DependencyError: std::error::Error + Send + Sync + 'static,
         BuildError: std::error::Error + Send + Sync + 'static,
@@ -415,7 +422,7 @@ impl FileMake {
     {
         self.run(Make {
             use_existing_target_on_error: Default::default(),
-            target_max_age: Default::default(),
+            target_ageing: Default::default(),
             dependency_min_age: Default::default(),
             target,
             dependencies,

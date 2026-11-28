@@ -13,6 +13,9 @@ use derive_more::Deref;
 use crate::{impl_max_age_none, impl_min_age_none};
 
 pub trait FileKind: Sized {
+    /// String fitting to say "a {Kind::SHORT_DESC} file"
+    const SHORT_DESC: &str;
+
     fn name(name: String) -> FileName<Self> {
         FileName::new(name)
     }
@@ -23,11 +26,13 @@ pub trait FileKind: Sized {
 
 #[macro_export]
 macro_rules! def_file_kind {
-    { { $(#[doc = $doc:literal])* } $name:ident } => {
+    { { $(#[doc = $doc:literal])* } $name:ident, $short_desc:expr} => {
         $(#[doc = $doc])*
             #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
         pub struct $name;
-        impl $crate::kernel_upgrade::file_kind::FileKind for $name {}
+        impl $crate::kernel_upgrade::file_kind::FileKind for $name {
+            const SHORT_DESC: &str = $short_desc;
+        }
     }
 }
 
@@ -41,11 +46,13 @@ pub trait FileKindWithSuffix: FileKind {
 
 #[macro_export]
 macro_rules! def_file_kind_with_suffix {
-    { { $(#[doc = $doc:literal])* } $name:ident, $suffix:expr } => {
+    { { $(#[doc = $doc:literal])* } $name:ident, $suffix:expr, $short_desc:expr } => {
         $(#[doc = $doc])*
             #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
         pub struct $name;
-        impl $crate::kernel_upgrade::file_kind::FileKind for $name {}
+        impl $crate::kernel_upgrade::file_kind::FileKind for $name {
+            const SHORT_DESC: &str = $short_desc;
+        }
         impl $crate::kernel_upgrade::file_kind::FileKindWithSuffix for $name {
             const SUFFIX: &str = $suffix;
         }

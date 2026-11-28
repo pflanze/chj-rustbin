@@ -31,7 +31,8 @@ def_file_kind! {
         /// possibly cool-down checked, and safe to use (for
         /// compilation / installation)
     }
-    FileKindChecked
+    FileKindChecked,
+    "checked kind of"
 }
 
 // Each "subsystem" gets their own subdirectory.

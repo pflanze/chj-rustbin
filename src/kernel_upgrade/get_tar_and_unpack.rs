@@ -49,7 +49,8 @@ def_file_kind_with_suffix! {
         /// File name of the file (upstream and locally)
     }
     FileKindTarXzUnchecked,
-    "tar.xz"
+    "tar.xz",
+    "unchecked tar.xz"
 }
 
 def_file_kind_with_suffix! {
@@ -57,7 +58,8 @@ def_file_kind_with_suffix! {
         /// Used temporarily locally only, for the unchecked file.
     }
     FileKindTarUnchecked,
-    "tar.-unchecked"
+    "tar.-unchecked",
+    "unchecked tar"
 }
 
 def_file_kind_with_suffix! {
@@ -66,7 +68,8 @@ def_file_kind_with_suffix! {
         /// unpacking.
     }
     FileKindTarChecked,
-    "tar"
+    "tar",
+    "checked tar"
 }
 
 def_file_kind_with_suffix! {
@@ -75,7 +78,8 @@ def_file_kind_with_suffix! {
         /// for comparison)
     }
     FileKindTarSignatureCooling,
-    "tar.sign-cooling"
+    "tar.sign-cooling",
+    "cooling tar signature"
 }
 
 impl IsCooling for FileKindTarSignatureCooling {}
@@ -86,7 +90,8 @@ def_file_kind_with_suffix! {
         /// after cooling and comparison.
     }
     FileKindTarSignature,
-    "tar.sign"
+    "tar.sign",
+    "accepted tar signature"
 }
 
 #[derive(Debug, Clone, Copy)]

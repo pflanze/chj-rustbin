@@ -24,9 +24,10 @@ pub fn check_equal_content<Kind: FileKind + IsCooling>(
         .map_err(AnyhowError)?;
     if a != b {
         Err(AnyhowError(anyhow!(
-            "signature file has changed:\n\
+            "{} file has changed:\n\
              {first:?}:\n{:?}\n\
              {second:?}:\n{:?}\n",
+            Kind::SHORT_DESC,
             a.as_bstr(),
             b.as_bstr()
         )))?

@@ -70,14 +70,16 @@ def_file_kind! {
     {
         /// (Remote and) local kind for the sha256sums.asc file
     }
-    FileKindSumsAsc
+    FileKindSumsAsc,
+    "unpacked sums .asc"
 }
 
 def_file_kind! {
     {
         /// Local kind for the 'unpacked' sha256sums file
     }
-    FileKindSumsChecked
+    FileKindSumsChecked,
+    "checked sums"
 }
 
 def_file_kind_with_suffix! {
@@ -87,7 +89,8 @@ def_file_kind_with_suffix! {
         /// confusing?)
     }
     FileKindPatchXzUnchecked,
-    "xz.-unchecked"
+    "xz.-unchecked",
+    "unchecked patch"
 }
 
 impl FileKindPatch for FileKindPatchXzUnchecked {}
@@ -97,7 +100,8 @@ def_file_kind_with_suffix! {
         /// File name of the file (upstream and locally, locally when checked)
     }
     FileKindPatchXzChecked,
-    "xz"
+    "xz",
+    "checked patch"
 }
 
 impl FileKindPatch for FileKindPatchXzChecked {}
@@ -110,7 +114,8 @@ def_file_kind_with_suffix! {
         /// signature-checked but not cooled
     }
     FileKindHashFileCooling,
-    "cooling"
+    "cooling",
+    "cooling hash"
 }
 
 impl IsCooling for FileKindHashFileCooling {}
@@ -121,7 +126,8 @@ def_file_kind_with_suffix! {
         /// including possible cooling
     }
     FileKindHashFileChecked,
-    "checked"
+    "checked",
+    "checked hash"
 }
 
 def_from_file_kind_to_file_kind! {FileKindHashFileChecked => FileKindChecked}

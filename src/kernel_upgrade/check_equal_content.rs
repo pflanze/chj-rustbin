@@ -11,7 +11,7 @@ pub trait IsCooling {}
 pub fn check_equal_content<Kind: FileKind + IsCooling>(
     first: &FilePath<Kind>,
     second: &FilePath<Kind>,
-) -> Result<()> {
+) -> Result<Vec<u8>> {
     let first = first.as_ref();
     let second = second.as_ref();
     let a = std::fs::read(first)
@@ -31,5 +31,5 @@ pub fn check_equal_content<Kind: FileKind + IsCooling>(
             b.as_bstr()
         )))?
     }
-    Ok(())
+    Ok(b)
 }

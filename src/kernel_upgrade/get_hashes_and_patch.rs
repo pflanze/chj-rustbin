@@ -16,7 +16,6 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
-use bstr::ByteSlice;
 use cj_path_util::{
     path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
 };
@@ -32,10 +31,11 @@ use crate::{
     gpg::{Gpg, GpgKeyRef},
     io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},
     kernel_upgrade::{
-        check_equal_content::{check_equal_content, IsCooling},
+        check_equal_content::IsCooling,
         file_kind::{FileKind, FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         get_tar_and_unpack::DownloadKind,
+        hash_file::HashFile,
         kernel::Kernel,
         kernel_worker::{FileKindChecked, KernelWorker},
         mode::Action,
@@ -325,7 +325,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         DownloadKind::Second,
                     )?;
                     // Check that upstream didn't change the hash
-                    check_equal_content(&first.dependency, &second)
+                    HashFile::check_equal(&first.dependency, &second)
                         .map_err(AnyhowError)?;
                     link_rename(&second, &target)
                         .with_context(|| anyhow!(
@@ -407,9 +407,8 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         ],
                         |_target_again, dependencies| -> Result<(), AnyhowError> {
                             let [hash_file_path] = dependencies;
-                            let contents = std::fs::read(hash_file_path)
-                                .with_context(|| anyhow!("reading file {hash_file_path:?}"))?;
-                            let sum_expected = contents.trim_ascii().as_bstr();
+                            let contents = HashFile:: read(hash_file_path)?;
+                            let sum_expected = contents.sum();
                             let sum = self.worker().script_context()
                                 .sha256sum(unchecked_patch_path)?;
 

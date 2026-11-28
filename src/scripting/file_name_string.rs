@@ -56,11 +56,11 @@ impl AsRef<OsStr> for FileNameString {
 }
 
 impl FileNameString {
-    pub fn to_os_str(&self) -> &OsStr {
+    pub fn as_os_str(&self) -> &OsStr {
         self.as_ref()
     }
 
-    pub fn to_str(&self) -> &str {
+    pub fn as_str(&self) -> &str {
         self.as_ref()
     }
 }

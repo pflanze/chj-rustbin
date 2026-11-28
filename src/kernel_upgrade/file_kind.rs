@@ -52,7 +52,7 @@ macro_rules! def_file_kind_with_suffix {
     }
 }
 
-#[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
 impl<T: FileKind> FileName<T> {
@@ -79,7 +79,7 @@ impl<T: FileKind> AsRef<str> for FileName<T> {
     }
 }
 
-#[derive(Debug, Deref, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
 
 impl_min_age_none! {{T: FileKind} FilePath<T>}

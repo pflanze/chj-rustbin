@@ -64,6 +64,8 @@ pub type GetAndApplyError =
 
 pub const LINUX_PATCHING_EXTENSION: &str = "patching";
 
+pub trait FileKindPatch: FileKindWithSuffix {}
+
 def_file_kind! {
     {
         /// (Remote and) local kind for the sha256sums.asc file
@@ -88,6 +90,8 @@ def_file_kind_with_suffix! {
     "xz.-unchecked"
 }
 
+impl FileKindPatch for FileKindPatchXzUnchecked {}
+
 def_file_kind_with_suffix! {
     {
         /// File name of the file (upstream and locally, locally when checked)
@@ -95,6 +99,8 @@ def_file_kind_with_suffix! {
     FileKindPatchXzChecked,
     "xz"
 }
+
+impl FileKindPatch for FileKindPatchXzChecked {}
 
 def_from_file_kind_to_file_kind! {FileKindPatchXzChecked => FileKindChecked}
 
@@ -242,13 +248,14 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     /// not cooled.
     fn get_hash_file(
         &self,
-        newer_than_paths: &[FilePath<FileKindPatchXzUnchecked>],
         for_file_name: &FileName<FileKindPatchXzChecked>,
         kind: DownloadKind,
     ) -> Result<
         FilePath<FileKindHashFileCooling>,
         MakeError<AnyhowError, AnyhowError>,
     > {
+        let newer_than_paths =
+            [self.patches_file_path::<FileKindPatchXzUnchecked>()];
         self.fm(Action::Retrieve).make(
             WithAgeing {
                 ageing: Some(Ageing::Persistent),
@@ -257,7 +264,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     kind,
                 ),
             },
-            [self.get_sums_file(newer_than_paths)?],
+            [self.get_sums_file(&newer_than_paths)?],
             |target, dependencies| -> Result<(), AnyhowError> {
                 let [sums_path] = dependencies;
                 let hashes = PathFileHashes::load(sums_path)?;
@@ -286,7 +293,6 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     /// Get the signature-verified hash for one particular file name, with cooling
     fn get_possibly_cooled_hash_file(
         &self,
-        newer_than_paths: &[FilePath<FileKindPatchXzUnchecked>],
         for_file_name: &FileName<FileKindPatchXzChecked>,
     ) -> Result<FilePath<FileKindHashFileChecked>, GetPossiblyCooledHashFileError>
     {
@@ -294,11 +300,8 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         // `get_tar_and_unpack.rs`; should come up with an
         // abstraction?
 
-        let dependency = self.get_hash_file(
-            newer_than_paths,
-            for_file_name,
-            DownloadKind::Normal,
-        )?;
+        let dependency =
+            self.get_hash_file(for_file_name, DownloadKind::Normal)?;
         if let Some(cool_down) = self.worker().cool_down() {
             let min_age = Some(cool_down);
             self.fm(Action::Retrieve).make(
@@ -318,7 +321,6 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                     let [first] = dependencies;
                     let second =
                         self.get_hash_file(
-                        newer_than_paths,
                         for_file_name,
                         DownloadKind::Second,
                     )?;
@@ -343,7 +345,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         }
     }
 
-    fn patches_file_path<Kind: FileKindWithSuffix>(&self) -> FilePath<Kind> {
+    fn patches_file_path<Kind: FileKindPatch>(&self) -> FilePath<Kind> {
         Kind::path(
             self.patches_base_dir()
                 .append(self.file_name::<Kind>().into_inner()),
@@ -398,7 +400,6 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         target,
                         [self
                             .get_possibly_cooled_hash_file(
-                                dependencies,
                                 &target_filename,
                             )
                             .map_err(MakeError::Dependency)

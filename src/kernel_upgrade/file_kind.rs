@@ -4,6 +4,7 @@
 //! website).
 
 use std::{
+    fmt::Debug,
     marker::PhantomData,
     path::{Path, PathBuf},
 };
@@ -59,7 +60,7 @@ macro_rules! def_file_kind_with_suffix {
     }
 }
 
-#[derive(Debug, Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
 impl<T: FileKind> FileName<T> {
@@ -80,13 +81,19 @@ impl<T: FileKind> FileName<T> {
     }
 }
 
+impl<T: FileKind> Debug for FileName<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} file name {:?}", T::SHORT_DESC, self.1)
+    }
+}
+
 impl<T: FileKind> AsRef<str> for FileName<T> {
     fn as_ref(&self) -> &str {
         &self.1
     }
 }
 
-#[derive(Debug, Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
 
 impl_min_age_none! {{T: FileKind} FilePath<T>}
@@ -124,6 +131,12 @@ impl<T: FileKind> FilePath<T> {
             Err(FileNameError::NotUnicode)?
         };
         Ok(FileName::new(s.to_owned()))
+    }
+}
+
+impl<T: FileKind> Debug for FilePath<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} file {:?}", T::SHORT_DESC, self.1)
     }
 }
 

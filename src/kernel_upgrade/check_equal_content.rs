@@ -8,7 +8,7 @@ use crate::{
 
 pub trait IsCooling {}
 
-pub fn check_same_content<Kind: FileKind + IsCooling>(
+pub fn check_equal_content<Kind: FileKind + IsCooling>(
     first: &FilePath<Kind>,
     second: &FilePath<Kind>,
 ) -> Result<()> {

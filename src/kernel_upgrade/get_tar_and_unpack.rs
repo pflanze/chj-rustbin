@@ -31,7 +31,7 @@ use crate::{
     },
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
-        check_same_content::{check_same_content, IsCooling},
+        check_equal_content::{check_equal_content, IsCooling},
         file_kind::{FileKind, FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         kernel_worker::{FileKindChecked, KernelWorker},
@@ -190,7 +190,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
                     let second = self.get_signature(DownloadKind::Second)
                         .map_err(|e| e.into_make_error())?;
                     // Check that upstream didn't change the file
-                    check_same_content(&first.dependency, &second)
+                    check_equal_content(&first.dependency, &second)
                         .map_err(AnyhowError)?;
                     link_rename(&second, &target)
                         .with_context(|| anyhow!("link_rename {second:?} to {target:?}"))

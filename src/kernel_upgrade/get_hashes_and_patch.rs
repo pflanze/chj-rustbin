@@ -32,7 +32,7 @@ use crate::{
     gpg::{Gpg, GpgKeyRef},
     io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},
     kernel_upgrade::{
-        check_same_content::{check_same_content, IsCooling},
+        check_equal_content::{check_equal_content, IsCooling},
         file_kind::{FileKind, FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         get_tar_and_unpack::DownloadKind,
@@ -325,7 +325,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         DownloadKind::Second,
                     )?;
                     // Check that upstream didn't change the hash
-                    check_same_content(&first.dependency, &second)
+                    check_equal_content(&first.dependency, &second)
                         .map_err(AnyhowError)?;
                     link_rename(&second, &target)
                         .with_context(|| anyhow!(

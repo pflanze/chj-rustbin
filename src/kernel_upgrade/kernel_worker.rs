@@ -63,6 +63,8 @@ def_subdirs! {pub IncrPatchesDirs =>
               // this is temporary since they are being mutated and
               // re-retrieved often.
               sums_files_tmp,
+              // Stamp file(s) for key retrieval
+              gpg_stamp,
               // Contains one file per each used hash from the sums
               // file, initial retrieval.
               hashes_first,

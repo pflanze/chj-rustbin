@@ -188,8 +188,10 @@ pub trait GetHashesAndPatch<'worker>: Fm {
         let gpg_key_stamp = WithMaxAge {
             max_age: *key_max_age,
             target: self
-                .sum_files_tmp_dir()
-                .append(format!(".get_gpg_key-{key_fingerprint}",)),
+                .worker()
+                .incr_patches_dirs()
+                .gpg_stamp()
+                .append(format!("get_gpg_key-{key_fingerprint}",)),
         };
 
         self.fm(Action::Retrieve).make(

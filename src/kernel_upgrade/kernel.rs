@@ -4,6 +4,7 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -24,10 +25,16 @@ use crate::{
     util::anyhow::AnyhowError,
 };
 
-const KERNEL_TAR_KEY: GpgKeyRef = GpgKeyRef {
-    key_type: KeyType::RSA,
-    key_fingerprint: Cow::Borrowed("647F28654894E3BD457199BE38DBBDC86092693E"),
-};
+// Also see `KERNEL_INCR_KEY_AND_MAX_AGE`
+const KERNEL_TAR_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>) = (
+    GpgKeyRef {
+        key_type: KeyType::RSA,
+        key_fingerprint: Cow::Borrowed(
+            "647F28654894E3BD457199BE38DBBDC86092693E",
+        ),
+    },
+    Some(Duration::from_secs(30 * 60)),
+);
 
 #[derive(Debug, Clone)]
 pub struct Kernel<'worker> {
@@ -182,7 +189,10 @@ impl<'worker> Kernel<'worker> {
 }
 
 impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
-    const TAR_SIGNATURE_KEY: GpgKeyRef = KERNEL_TAR_KEY;
+    const TAR_SIGNATURE_KEY_AND_MAX_AGE: (
+        GpgKeyRef,
+        Option<std::time::Duration>,
+    ) = KERNEL_TAR_KEY_AND_MAX_AGE;
 
     fn worker(&self) -> &'worker KernelWorker {
         self.worker

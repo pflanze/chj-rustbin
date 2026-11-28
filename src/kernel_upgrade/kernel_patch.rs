@@ -11,6 +11,7 @@ use crate::{
     scripting::linux::kernel_version::KernelVersion,
 };
 
+// Also see `KERNEL_TAR_KEY_AND_MAX_AGE`
 const KERNEL_INCR_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>) = (
     GpgKeyRef {
         key_type: KeyType::RSA,

@@ -51,6 +51,8 @@ def_subdirs! {pub TarsDirs =>
               // Signature files downloaded a second time after
               // cooldown period
               files_second,
+              // Stamp file(s) for key retrieval
+              gpg_stamp,
 }
 
 def_subdirs! {pub IncrPatchesDirs =>

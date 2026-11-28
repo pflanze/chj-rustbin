@@ -13,6 +13,7 @@ use std::{
     fs::{remove_file, rename, File},
     path::Path,
     sync::Arc,
+    time::Duration,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -23,7 +24,7 @@ use cj_path_util::{
 use crate::{
     def_file_kind_with_suffix,
     easy_webget::{EasyWebget, GetToFileError},
-    file_make::{min_age::WithMinAge, MakeError},
+    file_make::{max_age::WithMaxAge, min_age::WithMinAge, MakeError},
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
         check_same_content::{check_same_content, IsCooling},
@@ -94,16 +95,21 @@ pub enum DownloadKind {
 
 pub type GetUnpackedActionError = OrAnyhowError<
     MakeError<
-        MakeError<
-            MakeError<Infallible, GetToFileError>,
-            MakeError<AnyhowError, GetToFileError>,
+        OrAnyhowError<
+            MakeError<
+                MakeError<Infallible, GetToFileError>,
+                MakeError<AnyhowError, GetToFileError>,
+            >,
         >,
         AnyhowError,
     >,
 >;
 
 pub trait GetTarAndUnpack<'worker>: Fm {
-    const TAR_SIGNATURE_KEY: GpgKeyRef;
+    /// Key info, and how long until the key should be re-retrieved
+    /// from the keyserver (perhaps this should be part of `GpgKeyRef`
+    /// and handled by `Gpg` itself somehow, but how to store stamps?)
+    const TAR_SIGNATURE_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>);
 
     fn worker(&self) -> &'worker KernelWorker;
 
@@ -254,20 +260,43 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     ) -> Result<
         FilePath<FileKindTarChecked>,
         MakeError<
-            MakeError<
-                MakeError<Infallible, GetToFileError>,
-                MakeError<AnyhowError, GetToFileError>,
+            OrAnyhowError<
+                MakeError<
+                    MakeError<Infallible, GetToFileError>,
+                    MakeError<AnyhowError, GetToFileError>,
+                >,
             >,
             AnyhowError,
         >,
     > {
+        // Much copy-paste from `src/kernel_upgrade/get_hashes_and_patch.rs`
+        let (key, key_max_age) = &Self::TAR_SIGNATURE_KEY_AND_MAX_AGE;
+        let key_fingerprint = &key.key_fingerprint;
+        let gpg_key_stamp = WithMaxAge {
+            max_age: *key_max_age,
+            target: self
+                .worker()
+                .tars_dirs()
+                .gpg_stamp()
+                .append(format!("get_gpg_key-{key_fingerprint}",)),
+        };
+
         self.fm(Action::Retrieve).make(
             // Always put the decompressed file into the normal
             // download dir
             self.file_path::<FileKindTarChecked>(DownloadKind::Normal),
-            [self.get_possibly_cooled_signature()?],
+            [
+                self.get_possibly_cooled_signature()
+                    .map_err(OrAnyhowError::Typed)?,
+                // XX wow shouldn't allow easy `into()` protected types!
+                self.worker()
+                    .get_gpg_key(gpg_key_stamp, key_fingerprint)
+                    .context("getting gpg key")
+                    .map_err(OrAnyhowError::Anyhow)?
+                    .into(),
+            ],
             |target, dependencies| -> Result<(), AnyhowError> {
-                let [signature_path] = dependencies;
+                let [signature_path, _gpg_stamp] = dependencies;
 
                 // Not making this a build dependency since once
                 // `target` exists it doesn't matter whether this is
@@ -277,11 +306,7 @@ pub trait GetTarAndUnpack<'worker>: Fm {
                     .context("during check build action")?;
 
                 Gpg::default()
-                    .verify(
-                        &signature_path,
-                        &unchecked_path,
-                        Some(&Self::TAR_SIGNATURE_KEY),
-                    )
+                    .verify(&signature_path, &unchecked_path, Some(key))
                     .with_context(|| {
                         anyhow!(
                             "verifying signature {signature_path:?} \

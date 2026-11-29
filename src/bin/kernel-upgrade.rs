@@ -20,7 +20,6 @@ use chj_rustbin::{
             GetAndApplyError, GetHashesAndPatch, LINUX_PATCHING_EXTENSION,
         },
         get_tar_and_unpack::GetTarAndUnpack,
-        kernel::Kernel,
         kernel_worker::{KernelWorker, KernelWorkerError, KernelWorkerOpts},
         mode::{Action, Mode},
     },
@@ -345,29 +344,30 @@ fn run(
     )?;
 
     // Prepare return value for finishing when cooling is needed
-    let with_cooling = |change: ReportKind,
-                        cooling_paths: &[PathBuf],
-                        cooling_kernel: Kernel<'_>| {
-        eprintln!("{}", CoolDownMessage(cooling_paths));
+    let with_cooling =
+        |change: ReportKind,
+         cooling_paths: &[PathBuf],
+         // The *newest* of all cooling kernel versions
+         cooling_kernel_version: &KernelVersion| {
+            eprintln!("{}", CoolDownMessage(cooling_paths));
 
-        // (Ugly to have this heavy logic here and in a
-        // ~similar again way later on)
-        let cooling_kernel_version = cooling_kernel.version().clone();
-        let running_kernel_version = running_kernel_version.clone();
-        let upgrade_needed = if cooling_kernel_version == running_kernel_version
-        {
-            UpgradeNeeded::No {
-                running_kernel_version,
-            }
-        } else {
-            UpgradeNeeded::NoButPendingCooldown {
-                running_kernel_version,
-                cooling_kernel_version,
-            }
+            // (Ugly to have this heavy logic here and in a
+            // ~similar again way later on)
+            let running_kernel_version = running_kernel_version.clone();
+            let upgrade_needed =
+                if *cooling_kernel_version == running_kernel_version {
+                    UpgradeNeeded::No {
+                        running_kernel_version,
+                    }
+                } else {
+                    UpgradeNeeded::NoButPendingCooldown {
+                        running_kernel_version,
+                        cooling_kernel_version: cooling_kernel_version.clone(),
+                    }
+                };
+
+            Ok((change, upgrade_needed))
         };
-
-        Ok((change, upgrade_needed))
-    };
 
     let linux_path = worker.linux_path();
     let mut current_kernel = if linux_path.exists() {
@@ -423,7 +423,11 @@ fn run(
             Ok(path) => path,
             Err(e) => {
                 if let Some(paths) = e.maybe_not_old_enough() {
-                    return with_cooling(ReportKind::NoChange, paths, kernel);
+                    return with_cooling(
+                        ReportKind::NoChange,
+                        paths,
+                        kernel.version(),
+                    );
                 } else {
                     return Err(e).context("getting unpacked kernel")?;
                 }
@@ -437,6 +441,7 @@ fn run(
         kernel
     };
 
+    let mut current_fetched_kernel = current_kernel.clone();
     let mut num_updates_fetched_or_checked = 0;
     let mut num_updates_cooling = 0;
     let mut num_updates_applied = 0;
@@ -453,7 +458,6 @@ fn run(
                 // actual incrementing, whereas `current_kernel` is
                 // only written to until that ends).
                 let mut do_apply = true;
-                let mut local_current_kernel = current_kernel.clone();
                 loop {
                     if do_apply {
                         eprintln!(
@@ -475,7 +479,7 @@ fn run(
                         }
                     }
 
-                    let patch = local_current_kernel
+                    let patch = current_fetched_kernel
                         .the_patch_to_the_next_point_version();
                     if do_apply {
                         match patch.get_and_apply() {
@@ -528,8 +532,8 @@ fn run(
                         }
                     }
 
-                    // In all cases, move the local cursor forward
-                    local_current_kernel = local_current_kernel
+                    // In all cases, move the fetch cursor forward
+                    current_fetched_kernel = current_fetched_kernel
                         .worker()
                         .kernel_with_version(patch.to_version());
 
@@ -621,7 +625,11 @@ fn run(
             // a need to install/reboot into `current_kernel` as
             // detected above; this means coolings are kept silence in
             // that case.
-            return with_cooling(change, &cooling_paths, current_kernel);
+            return with_cooling(
+                change,
+                &cooling_paths,
+                current_fetched_kernel.version(),
+            );
         } else {
             UpgradeNeeded::No {
                 running_kernel_version,

@@ -57,7 +57,7 @@ pub trait FileKindWithSuffix: FileKind {
 macro_rules! def_file_kind_with_suffix {
     { { $(#[doc = $doc:literal])* } $name:ident, $suffix:expr, $short_desc:expr } => {
         $(#[doc = $doc])*
-            #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+            #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name;
         impl $crate::kernel_upgrade::file_kind::FileKind for $name {
             const SHORT_DESC: &str = $short_desc;
@@ -71,7 +71,7 @@ macro_rules! def_file_kind_with_suffix {
 // -----------------------------------------------------------------------------
 // File names
 
-#[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
 impl<T: FileKind> FileName<T> {
@@ -116,7 +116,7 @@ impl<T: FileKind> AsRef<str> for FileName<T> {
 // -----------------------------------------------------------------------------
 // File paths
 
-#[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
 
 impl_min_age_none! {{T: FileKind} FilePath<T>}

@@ -1,6 +1,5 @@
 use std::{ffi::OsStr, str::FromStr, sync::Arc};
 
-use anyhow::bail;
 use derive_more::{Deref, From};
 
 use crate::mystring::MyString24;
@@ -12,20 +11,33 @@ type Str = MyString24;
 #[derive(Debug, Clone, From, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileNameString(pub(crate) Str);
 
+#[derive(Debug, thiserror::Error)]
+pub enum FileNameStringError {
+    #[error("file names must not be empty")]
+    EmptyFileName,
+    #[error("file names must not contain the character {0:?}")]
+    ContainsPathSeparator(char),
+}
+
+pub fn check_file_name_string(s: &str) -> Result<(), FileNameStringError> {
+    if s.is_empty() {
+        Err(FileNameStringError::EmptyFileName)?
+    }
+    if s.contains('/') {
+        Err(FileNameStringError::ContainsPathSeparator('/'))?
+    }
+    if s.contains('\\') {
+        Err(FileNameStringError::ContainsPathSeparator('\\'))?
+    }
+    Ok(())
+}
+
 impl FromStr for FileNameString {
-    type Err = anyhow::Error;
+    type Err = FileNameStringError;
 
     /// Does not accept empty strings, slashes or backslashes
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.is_empty() {
-            bail!("file names must not be empty")
-        }
-        if s.contains('/') {
-            bail!("file names must not contain '/'")
-        }
-        if s.contains('\\') {
-            bail!("file names must not contain '\\'")
-        }
+        check_file_name_string(s)?;
         Ok(Self(Str::from(s)))
     }
 }

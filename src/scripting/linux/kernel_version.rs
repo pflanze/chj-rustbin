@@ -255,6 +255,7 @@ impl KernelVersion {
             self.sublevel + 1,
             Kind::SUFFIX
         ))
+        .expect("correct formatting")
     }
 }
 

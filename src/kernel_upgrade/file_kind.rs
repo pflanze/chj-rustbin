@@ -11,7 +11,12 @@ use std::{
 
 use derive_more::Deref;
 
-use crate::{impl_max_age_none, impl_min_age_none};
+use crate::{
+    impl_max_age_none, impl_min_age_none,
+    scripting::file_name_string::{
+        check_file_name_string, FileNameStringError,
+    },
+};
 
 // -----------------------------------------------------------------------------
 // File kinds
@@ -20,7 +25,7 @@ pub trait FileKind: Sized {
     /// String fitting to say "a {Kind::SHORT_DESC} file"
     const SHORT_DESC: &str;
 
-    fn name(name: String) -> FileName<Self> {
+    fn name(name: String) -> Result<FileName<Self>, FileNameStringError> {
         FileName::new(name)
     }
     fn path(path: PathBuf) -> FilePath<Self> {
@@ -78,7 +83,16 @@ impl<T: FileKind> FileName<T> {
     ///
     /// For an alternative, also see `T::name` from the `FileKind`
     /// trait.
-    pub fn new(value: String) -> Self {
+    pub fn new(value: String) -> Result<Self, FileNameStringError> {
+        check_file_name_string(&value)?;
+        Ok(Self(PhantomData, value))
+    }
+
+    /// Same as `new` but does not check that `value` conforms to file
+    /// name restrictions. Careful: only use if the value has been
+    /// checked before, or path safety restrictions will not be
+    /// upheld!
+    pub fn unchecked_new(value: String) -> Self {
         Self(PhantomData, value)
     }
 
@@ -114,6 +128,8 @@ pub enum FileNameError {
     NoFileName,
     #[error("file name is not unicode")]
     NotUnicode,
+    #[error("file name restriction error: {0}")]
+    FileNameStringError(#[from] FileNameStringError),
 }
 
 impl<T: FileKind> FilePath<T> {
@@ -139,7 +155,7 @@ impl<T: FileKind> FilePath<T> {
         let Some(s) = os.to_str() else {
             Err(FileNameError::NotUnicode)?
         };
-        Ok(FileName::new(s.to_owned()))
+        Ok(FileName::new(s.to_owned())?)
     }
 }
 
@@ -177,7 +193,7 @@ macro_rules! def_from_file_kind_to_file_kind {
         impl From<FileName<$K0>> for FileName<$K1>
         {
             fn from(value: FileName<$K0>) -> Self {
-                Self::new(value.into_inner())
+                Self::unchecked_new(value.into_inner())
             }
         }
 

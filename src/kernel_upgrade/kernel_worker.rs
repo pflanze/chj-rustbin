@@ -1,6 +1,6 @@
 use std::{
-    convert::Infallible, fs::File, os::fd::AsRawFd, path::Path, str::FromStr,
-    sync::Arc, time::Duration,
+    borrow::Cow, convert::Infallible, fs::File, os::fd::AsRawFd, path::Path,
+    str::FromStr, sync::Arc, time::Duration,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -40,7 +40,14 @@ def_file_kind! {
 // Stamp dirs are each subsystem's own responsibility (i.e. they
 // should make a subdir of their subdir on their own). Installation
 // shall be part of build (and perhaps share the same stamp dir), OK?
-def_subdirs! {MainDirs => tars, incr_patches, build}
+def_subdirs! {MainDirs =>
+              tars,
+              incr_patches,
+              build,
+              // Dir for log output (unused if `--no-redirect-logs`
+              // was given)
+              log,
+}
 
 // But define those subsystem dir compounds here, too, so that their
 // instance can be held by the same persistent owner (KernelWorker),
@@ -83,9 +90,6 @@ def_subdirs! {pub BuildDirs =>
               configs,
               // Stamp for corresponding kernel being built
               build_stamp,
-              // Dir for log output (unused if `--no-redirect-logs`
-              // was given)
-              log,
 }
 
 #[derive(Debug)]
@@ -221,12 +225,31 @@ impl KernelWorker {
         self.cool_down
     }
 
-    pub fn redirect_logs(&self) -> bool {
-        self.redirect_logs
-    }
     pub fn script_context(&self) -> &ScriptContext {
         &self.script_context
     }
+
+    pub fn script_context_with_redirects(
+        &self,
+        log_base_name: &str,
+        version: &KernelVersion,
+    ) -> Result<Cow<'_, ScriptContext>> {
+        let ctx = self.script_context();
+        if self.redirect_logs {
+            let t = chrono::Utc::now();
+            let path = self
+                .main_dirs
+                .log()
+                .append(format!("{log_base_name}-{version}.{t}.log"));
+            let out = File::create_new(&path).with_context(|| {
+                anyhow!("opening log file for writing: {path:?}")
+            })?;
+            Ok(Cow::Owned(ctx.set_output(out)))
+        } else {
+            Ok(Cow::Borrowed(ctx))
+        }
+    }
+
     pub fn fm(&self, for_action: Action) -> FileMake {
         self.mode.fm(for_action, &self.shown_targets)
     }

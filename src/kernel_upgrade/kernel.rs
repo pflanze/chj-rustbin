@@ -1,7 +1,6 @@
 use std::{
     borrow::Cow,
     convert::Infallible,
-    fs::File,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::Arc,
@@ -102,22 +101,8 @@ impl<'worker> Kernel<'worker> {
         &self,
         log_base_name: &str,
     ) -> Result<Cow<'_, ScriptContext>> {
-        let ctx = self.worker().script_context();
-        if self.worker().redirect_logs() {
-            let version = self.version();
-            let t = chrono::Utc::now();
-            let path = self
-                .worker()
-                .build_dirs()
-                .log()
-                .append(format!("{log_base_name}-{version}.{t}.log"));
-            let out = File::create_new(&path).with_context(|| {
-                anyhow!("opening log file for writing: {path:?}")
-            })?;
-            Ok(Cow::Owned(ctx.set_output(out)))
-        } else {
-            Ok(Cow::Borrowed(ctx))
-        }
+        self.worker
+            .script_context_with_redirects(log_base_name, &self.version)
     }
 
     /// Returns the path to the backed up config file

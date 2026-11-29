@@ -107,6 +107,21 @@ pub fn _write_all_vectored<const TESTING: bool, const DEBUG: bool>(
     Ok(tot_written)
 }
 
+// Unoptimized (does a separate system call for each slice) for MIRI
+// compatibility
+#[allow(unused)]
+fn write_all_vectored_miri(
+    bufs: &[IoSlice<'_>],
+    mut slf: impl Write,
+) -> Result<usize> {
+    let mut tot = 0;
+    for buf in bufs {
+        slf.write_all(buf)?;
+        tot += buf.len();
+    }
+    Ok(tot)
+}
+
 /// The `write_all_vectored` method in std is unstable, thus
 /// reimplement it using stable.
 pub fn write_all_vectored(
@@ -114,7 +129,10 @@ pub fn write_all_vectored(
     tot_size: usize,
     outp: impl Write,
 ) -> std::io::Result<usize> {
-    _write_all_vectored::<false, false>(ioslices, tot_size, outp)
+    #[cfg(miri)]
+    return write_all_vectored_miri(ioslices, outp);
+    #[cfg(not(miri))]
+    return _write_all_vectored::<false, false>(ioslices, tot_size, outp);
 }
 
 #[cfg(test)]

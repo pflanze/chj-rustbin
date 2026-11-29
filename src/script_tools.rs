@@ -118,12 +118,13 @@ impl ScriptContext {
             cwd: Some(cwd.into_arc_path()),
             output: self.output.clone(),
         };
-        if let Some(pluses) = this.pluses() {
-            eprintln!(
-                "{pluses} cd {:?}",
-                this.cwd.as_ref().expect("set above")
-            );
-        }
+        // Command invocations show the dir anyway, thus do not here, OK?
+        // if let Some(pluses) = this.pluses() {
+        //     eprintln!(
+        //         "{pluses} cd {:?}",
+        //         this.cwd.as_ref().expect("set above")
+        //     );
+        // }
         this
     }
 

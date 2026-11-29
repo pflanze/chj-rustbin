@@ -500,12 +500,35 @@ pub trait GetHashesAndPatch<'worker>: Fm {
 
                 let inp = xzcat.stdout.take().expect("requested above");
 
-                let mut patch: Child = Command::new("patch")
+                // Hack since we're not actually using ScriptContext
+                // here (change?)
+                let maybe_log = self
+                    .worker()
+                    .script_context_with_redirects(
+                        // Hack since we have 2 versions but the function expects one
+                        &format!("patch-{}", self.from_version()),
+                        &self.to_version(),
+                    )?
+                    .into_owned()
+                    .output;
+
+                let mut patch_cmd = Command::new("patch");
+                patch_cmd
                     .arg("-p1")
                     .current_dir(&linux_patching_path)
-                    .stdin(inp)
-                    .spawn()
-                    .context("starting 'patch'")?;
+                    .stdin(inp);
+                if let Some(log) = &maybe_log {
+                    patch_cmd.stdout(
+                        log.nonblocking_dup()
+                            .context("dup of log filehandle")?,
+                    );
+                    patch_cmd.stderr(
+                        log.nonblocking_dup()
+                            .context("dup of log filehandle")?,
+                    );
+                }
+                let mut patch: Child =
+                    patch_cmd.spawn().context("starting 'patch'")?;
 
                 let mut errors = Vec::new();
                 let xzcat_status = xzcat.wait().context("waiting for xzcat")?;

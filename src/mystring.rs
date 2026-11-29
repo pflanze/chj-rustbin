@@ -6,6 +6,7 @@ use std::{
     hash::Hash,
     mem::{transmute, ManuallyDrop},
     ops::Deref,
+    path::Path,
     sync::Arc,
 };
 
@@ -81,6 +82,16 @@ impl<const N: usize> MyString<N> {
     pub fn is_short(&self) -> bool {
         self.tag() != TAG_BOXED
     }
+
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        let t = self.tag();
+        if t == TAG_BOXED {
+            unsafe { self.boxed() }
+        } else {
+            unsafe { self.inline(t) }
+        }
+    }
 }
 
 impl<const N: usize> Clone for MyString<N> {
@@ -118,13 +129,13 @@ impl<const N: usize> Drop for MyString<N> {
 
 impl<const N: usize> Debug for MyString<N> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(self.as_ref(), f)
+        std::fmt::Debug::fmt(self.as_str(), f)
     }
 }
 
 impl<const N: usize> Hash for MyString<N> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.as_ref().hash(state);
+        self.as_str().hash(state);
     }
 }
 
@@ -153,7 +164,7 @@ impl<const N: usize, const N2: usize> PartialEq<MyString<N2>> for MyString<N> {
                 false
             }
         } else {
-            self.as_ref() == other.as_ref()
+            self.as_str() == other.as_str()
         }
     }
 }
@@ -162,7 +173,7 @@ impl<const N: usize> Eq for MyString<N> {}
 
 impl<const N: usize> Ord for MyString<N> {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.as_ref().cmp(other.as_ref())
+        self.as_str().cmp(other.as_str())
     }
 }
 
@@ -212,12 +223,13 @@ impl<const N: usize, T: Into<Arc<str>> + AsRef<str>> From<T> for MyString<N> {
 
 impl<const N: usize> AsRef<str> for MyString<N> {
     fn as_ref(&self) -> &str {
-        let t = self.tag();
-        if t == TAG_BOXED {
-            unsafe { self.boxed() }
-        } else {
-            unsafe { self.inline(t) }
-        }
+        self.as_str()
+    }
+}
+
+impl<const N: usize> AsRef<Path> for MyString<N> {
+    fn as_ref(&self) -> &Path {
+        self.as_str().as_ref()
     }
 }
 
@@ -231,7 +243,7 @@ impl<const N: usize> Deref for MyString<N> {
 
 impl<const N: usize> Display for MyString<N> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(self.as_ref(), f)
+        std::fmt::Display::fmt(self.as_str(), f)
     }
 }
 

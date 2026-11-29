@@ -13,10 +13,13 @@ use derive_more::Deref;
 
 use crate::{
     impl_max_age_none, impl_min_age_none,
+    mystring::MyString24,
     scripting::file_name_string::{
         check_file_name_string, FileNameStringError,
     },
 };
+
+type Str = MyString24;
 
 // -----------------------------------------------------------------------------
 // File kinds
@@ -72,7 +75,7 @@ macro_rules! def_file_kind_with_suffix {
 // File names
 
 #[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
+pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] Str);
 
 impl<T: FileKind> FileName<T> {
     /// Give a file name the specified file kind. Careful, this is a
@@ -83,20 +86,29 @@ impl<T: FileKind> FileName<T> {
     ///
     /// For an alternative, also see `T::name` from the `FileKind`
     /// trait.
-    pub fn new(value: String) -> Result<Self, FileNameStringError> {
-        check_file_name_string(&value)?;
-        Ok(Self(PhantomData, value))
+    pub fn new<S: Into<Str>>(value: S) -> Result<Self, FileNameStringError> {
+        let s = value.into();
+        check_file_name_string(&s)?;
+        Ok(Self(PhantomData, s))
     }
 
     /// Same as `new` but does not check that `value` conforms to file
     /// name restrictions. Careful: only use if the value has been
     /// checked before, or path safety restrictions will not be
     /// upheld!
-    pub fn unchecked_new(value: String) -> Self {
-        Self(PhantomData, value)
+    pub fn unchecked_new<S: Into<Str>>(value: S) -> Self {
+        Self(PhantomData, value.into())
     }
 
-    pub fn into_inner(self) -> String {
+    pub fn as_str(&self) -> &str {
+        &self.1
+    }
+
+    pub fn as_path(&self) -> &Path {
+        self.1.as_ref()
+    }
+
+    pub fn into_inner(self) -> Str {
         self.1
     }
 }

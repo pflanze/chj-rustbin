@@ -41,20 +41,20 @@ impl<T: Into<Arc<str>> + AsRef<str>> From<T> for PathString {
 impl From<PathString> for PathBuf {
     fn from(value: PathString) -> Self {
         // XX is there a more optimized way?
-        value.0.as_ref().into()
+        value.0.as_str().into()
     }
 }
 
 impl From<PathString> for String {
     fn from(value: PathString) -> Self {
         // XX is there a more optimized way?
-        value.0.as_ref().into()
+        value.0.as_str().into()
     }
 }
 
 impl AsRef<Path> for PathString {
     fn as_ref(&self) -> &Path {
-        self.0.as_ref().as_ref()
+        self.0.as_str().as_ref()
     }
 }
 
@@ -66,7 +66,7 @@ impl AsRef<str> for PathString {
 
 impl AsRef<OsStr> for PathString {
     fn as_ref(&self) -> &OsStr {
-        self.0.as_ref().as_ref()
+        self.0.as_str().as_ref()
     }
 }
 

@@ -59,6 +59,6 @@ impl PathFileHashes {
         &self,
         for_file_name: &FileName<FileKindPatchXzChecked>,
     ) -> Option<&BString> {
-        self.0.get(for_file_name.as_os_str())
+        self.0.get(for_file_name.as_str().as_os_str())
     }
 }

@@ -51,7 +51,7 @@ impl<T: Into<Arc<str>> + AsRef<str>> From<T> for FileNameString {
 impl From<FileNameString> for String {
     fn from(value: FileNameString) -> Self {
         // XX is there a more optimized way?
-        value.0.as_ref().into()
+        value.0.as_str().into()
     }
 }
 
@@ -63,7 +63,7 @@ impl AsRef<str> for FileNameString {
 
 impl AsRef<OsStr> for FileNameString {
     fn as_ref(&self) -> &OsStr {
-        self.0.as_ref().as_ref()
+        self.0.as_str().as_ref()
     }
 }
 

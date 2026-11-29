@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     convert::Infallible,
+    fs::File,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::Arc,
@@ -21,6 +22,7 @@ use crate::{
         kernel_worker::{BuildDirs, FileKindChecked, KernelWorker},
         mode::Action,
     },
+    script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
     util::anyhow::AnyhowError,
 };
@@ -96,6 +98,28 @@ impl<'worker> Kernel<'worker> {
             .append(format!("config-{}", self.version.to_string()))
     }
 
+    fn script_context_with_redirects(
+        &self,
+        log_base_name: &str,
+    ) -> Result<Cow<'_, ScriptContext>> {
+        let ctx = self.worker().script_context();
+        if self.worker().redirect_logs() {
+            let version = self.version();
+            let t = chrono::Utc::now();
+            let path = self
+                .worker()
+                .build_dirs()
+                .log()
+                .append(format!("{log_base_name}-{version}.{t}.log"));
+            let out = File::create_new(&path).with_context(|| {
+                anyhow!("opening log file for writing: {path:?}")
+            })?;
+            Ok(Cow::Owned(ctx.set_output(out)))
+        } else {
+            Ok(Cow::Borrowed(ctx))
+        }
+    }
+
     /// Returns the path to the backed up config file
     pub fn make_oldconfig(
         &self,
@@ -112,12 +136,8 @@ impl<'worker> Kernel<'worker> {
                 // before updating to this kernel version.)
             ],
             |target, dependencies| {
-                let ctx = self.worker().script_context();
-
                 let [dependency] = dependencies;
-                // (Should this region be redirected into a file? All of the
-                // program's output, right, i.e. set stdout and stderr
-                // temporarily?)
+                let ctx = self.script_context_with_redirects("oldconfig")?;
                 ctx.set_cwd(&**linux_path).cmd("make", ["oldconfig"])?;
                 std::fs::copy(dependency, target).with_context(|| {
                     anyhow!("copying {dependency:?} to {target:?}")
@@ -140,19 +160,15 @@ impl<'worker> Kernel<'worker> {
                 .context("make_oldconfig")
                 .map_err(AnyhowError)?],
             |target, _dependencies| {
-                let ctx = self.worker().script_context();
                 {
-                    // (Should this region be redirected into a file? All of the
-                    // program's output, right, i.e. set stdout and stderr
-                    // temporarily?)
-
+                    let ctx = self.script_context_with_redirects("build")?;
                     let ctx = ctx.set_cwd(&*linux_path);
 
                     let j = &format!("-j{num_cores}");
                     ctx.cmd("make", [j])?;
                     ctx.cmd("make", [j.as_ref(), "modules"])?;
                 }
-                ctx.touch(target)?;
+                self.worker().script_context().touch(target)?;
                 Ok(())
             },
         )
@@ -170,10 +186,7 @@ impl<'worker> Kernel<'worker> {
             |target, _dependencies| {
                 let ctx = self.worker().script_context();
                 {
-                    // (Should this region be redirected into a file? All of the
-                    // program's output, right, i.e. set stdout and stderr
-                    // temporarily?)
-
+                    let ctx = self.script_context_with_redirects("install")?;
                     let ctx = ctx.set_cwd(&**linux_path);
 
                     let j = &format!("-j{num_cores}");

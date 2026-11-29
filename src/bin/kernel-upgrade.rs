@@ -191,6 +191,11 @@ struct Opts {
     #[clap(short = 'j', long)]
     num_cores: Option<NonZeroUsize>,
 
+    /// Do not redirect the output of make processes to log files,
+    /// instead just let it show up on stdout/stderr.
+    #[clap(long)]
+    no_redirect_logs: bool,
+
     /// Write a report consisting of a first line that is one of the strings
     /// `no-change`, `new-kernel-ready`, `error`, a second line
     /// `no-reboot-needed` or `need-reboot ` followed by the running and
@@ -239,6 +244,7 @@ struct ProcessedOpts {
     cool_down: Option<Duration>,
     mode: Mode,
     num_cores: Option<NonZeroUsize>,
+    redirect_logs: bool,
     // (Should this only be for <= Mode::Build / "non-root"?)
     report_to: Option<PathBuf>,
     base_dir: PathBuf,
@@ -263,6 +269,7 @@ impl TryFrom<Opts> for ProcessedOpts {
             install_and_reboot,
             allow_root_builds,
             num_cores,
+            no_redirect_logs,
             report_to,
             base_dir,
             initial_linux_version,
@@ -312,6 +319,7 @@ impl TryFrom<Opts> for ProcessedOpts {
             cool_down: cool_down.map(|d| d.0),
             mode,
             num_cores,
+            redirect_logs: !no_redirect_logs,
             report_to,
             base_dir,
             initial_linux_version,
@@ -338,6 +346,7 @@ fn run(
             skip_if_locked: opts.skip_if_locked,
             refuse_lock_file_creation: !opts.mode.allow_lock_file_creation(),
             cool_down: opts.cool_down,
+            redirect_logs: opts.redirect_logs,
         },
         ctx,
         opts.mode,

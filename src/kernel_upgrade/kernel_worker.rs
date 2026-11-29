@@ -83,6 +83,9 @@ def_subdirs! {pub BuildDirs =>
               configs,
               // Stamp for corresponding kernel being built
               build_stamp,
+              // Dir for log output (unused if `--no-redirect-logs`
+              // was given)
+              log,
 }
 
 #[derive(Debug)]
@@ -90,6 +93,7 @@ pub struct KernelWorker {
     webget: WebGet,
     mode: Mode,
     cool_down: Option<Duration>,
+    redirect_logs: bool,
     script_context: ScriptContext,
     shown_targets: ShownTargets,
     // dirs
@@ -124,6 +128,7 @@ pub struct KernelWorkerOpts {
     /// non-root user)
     pub refuse_lock_file_creation: bool,
     pub cool_down: Option<Duration>,
+    pub redirect_logs: bool,
 }
 
 impl KernelWorker {
@@ -136,6 +141,7 @@ impl KernelWorker {
             skip_if_locked,
             refuse_lock_file_creation,
             cool_down,
+            redirect_logs,
         }: KernelWorkerOpts,
         script_context: ScriptContext,
         mode: Mode,
@@ -187,6 +193,7 @@ impl KernelWorker {
             webget: WebGet::auto_choose()?,
             mode,
             cool_down,
+            redirect_logs,
             script_context,
             shown_targets: Default::default(),
             main_dirs,
@@ -214,6 +221,9 @@ impl KernelWorker {
         self.cool_down
     }
 
+    pub fn redirect_logs(&self) -> bool {
+        self.redirect_logs
+    }
     pub fn script_context(&self) -> &ScriptContext {
         &self.script_context
     }

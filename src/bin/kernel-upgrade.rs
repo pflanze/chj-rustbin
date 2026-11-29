@@ -8,11 +8,13 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
+use cj_path_util::path_util::AppendToPath;
 use clap::Parser;
 
 use chj_rustbin::{
     easy_webget::GetToFileError,
     file_make::{CoolDownMessage, MakeError, MakeErrorInfo},
+    io_utils::copy_file::copy_file,
     kernel_upgrade::{
         get_hashes_and_patch::{
             GetAndApplyError, GetHashesAndPatch, LINUX_PATCHING_EXTENSION,
@@ -215,7 +217,7 @@ struct Opts {
     /// different patchlevel versions. (Todo: improve)
     base_dir: PathBuf,
 
-    /// If `BASE_DIR` does not contain a `linux` subdir, please
+    /// If `BASE_DIR/build/` does not contain a `linux` subdir, please
     /// specify the version of linux that should be downloaded (it is
     /// signature-checked and unpacked). Once the linux directory
     /// exists, this argument is ignored. Also, this is just the
@@ -223,6 +225,12 @@ struct Opts {
     /// will afterwards automatically update the sublevel (of
     /// `version.patchlevel.sublevel`) to the newest available.
     initial_linux_version: Option<KernelVersion>,
+
+    /// If `BASE_DIR/build/` does not contain a `linux` subdir and
+    /// hence a kernel is freshly unpacked, copy the file given here
+    /// into it as `.config` file before running `make oldconfig` for
+    /// the first time.
+    initial_config_path: Option<PathBuf>,
 }
 
 struct ProcessedOpts {
@@ -235,8 +243,9 @@ struct ProcessedOpts {
     // (Should this only be for <= Mode::Build / "non-root"?)
     report_to: Option<PathBuf>,
     base_dir: PathBuf,
-    // In some situations alway None / unused
+    // In some situations always None / unused
     initial_linux_version: Option<KernelVersion>,
+    initial_config_path: Option<PathBuf>,
 }
 
 impl TryFrom<Opts> for ProcessedOpts {
@@ -258,6 +267,7 @@ impl TryFrom<Opts> for ProcessedOpts {
             report_to,
             base_dir,
             initial_linux_version,
+            initial_config_path,
         } = value;
 
         let wanted_action = if install_and_reboot {
@@ -306,6 +316,7 @@ impl TryFrom<Opts> for ProcessedOpts {
             report_to,
             base_dir,
             initial_linux_version,
+            initial_config_path,
         })
     }
 }
@@ -363,8 +374,8 @@ fn run(
         worker.get_current_kernel_from_makefile()?
     } else {
         let Some(version) = &opts.initial_linux_version else {
-            // Report error with hint about left-over renamed kernel
-            // dirs
+            // Report an error; embed a hint about left-over renamed
+            // kernel dirs, if any
             let kernel_dirs = match (|| -> Result<_> {
                 let linux_path = worker.linux_path();
                 let dir = linux_path
@@ -407,16 +418,22 @@ fn run(
         };
 
         let kernel = worker.kernel_with_version(version.clone());
-        match kernel.get_unpacked() {
-            Ok(_path) => (),
+
+        let kernel_path = match kernel.get_unpacked() {
+            Ok(path) => path,
             Err(e) => {
                 if let Some(paths) = e.maybe_not_old_enough() {
                     return with_cooling(ReportKind::NoChange, paths, kernel);
                 } else {
-                    Err(e).context("getting unpacked kernel")?;
+                    return Err(e).context("getting unpacked kernel")?;
                 }
             }
+        };
+        if let Some(config_path) = &opts.initial_config_path {
+            let target_path = kernel_path.as_path().append(".config");
+            copy_file(config_path, &target_path)?;
         }
+
         kernel
     };
 

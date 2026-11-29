@@ -124,6 +124,10 @@ fn write_all_vectored_miri(
 
 /// The `write_all_vectored` method in std is unstable, thus
 /// reimplement it using stable.
+///
+/// Note: the only valid value for `tot_size` is the total of all
+/// slice lengths.
+// Why does it even need it ??
 pub fn write_all_vectored(
     ioslices: &mut [IoSlice],
     tot_size: usize,

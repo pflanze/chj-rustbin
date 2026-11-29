@@ -13,6 +13,9 @@ use derive_more::Deref;
 
 use crate::{impl_max_age_none, impl_min_age_none};
 
+// -----------------------------------------------------------------------------
+// File kinds
+
 pub trait FileKind: Sized {
     /// String fitting to say "a {Kind::SHORT_DESC} file"
     const SHORT_DESC: &str;
@@ -60,6 +63,9 @@ macro_rules! def_file_kind_with_suffix {
     }
 }
 
+// -----------------------------------------------------------------------------
+// File names
+
 #[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileName<T: FileKind>(PhantomData<T>, #[deref] String);
 
@@ -92,6 +98,9 @@ impl<T: FileKind> AsRef<str> for FileName<T> {
         &self.1
     }
 }
+
+// -----------------------------------------------------------------------------
+// File paths
 
 #[derive(Clone, Deref, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FilePath<T: FileKind>(PhantomData<T>, #[deref] PathBuf);
@@ -146,15 +155,18 @@ impl<T: FileKind> AsRef<Path> for FilePath<T> {
     }
 }
 
-// conflicting implementation in crate `core`:
+// -----------------------------------------------------------------------------
+// Conversions from one file kind to another
 
+// conflicting implementation in crate `core`:
+//
 // impl<A: FileKind + Into<B>, B: FileKind> From<FilePath<A>> for FilePath<B>
 // {
 //     fn from(value: FilePath<A>) -> Self {
 //         value.into_inner().into()
 //     }
 // }
-
+//
 // Thus use a plain old macro, bummer:
 
 /// Declare a conversion of `FileName`s and `FilePath`s for the given

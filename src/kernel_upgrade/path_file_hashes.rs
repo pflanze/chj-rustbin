@@ -17,7 +17,7 @@ impl PathFileHashes {
     pub fn load(
         sums_path: &FilePath<FileKindSumsChecked>,
     ) -> Result<PathFileHashes> {
-        eprintln!("parse {sums_path:?}");
+        eprintln!("parsing {sums_path:?}");
         let contents: BString = std::fs::read(&sums_path)
             .with_context(|| anyhow!("reading {sums_path:?}"))?
             .into();

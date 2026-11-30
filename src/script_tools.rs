@@ -21,6 +21,7 @@ use maybe_expand_tilde::{let_path_expand_tilde, MaybeExpandTilde};
 
 use crate::{
     io::unix::{file_with_debug::FileWithDebug, sync_fs::SyncFs},
+    io_utils::copy_file::copy_file,
     util::into_iterator_with_bottom::IntoIteratorWithBottom,
     utillib::into_arc_path::IntoArcPath,
 };
@@ -586,6 +587,28 @@ impl ScriptContext {
         })?;
         tmp.persist().context("creating touch stamp file")?;
         Ok(())
+    }
+
+    /// Copy a file, with paths resolved relative to the local cwd (if
+    /// you don't want that, `unset_cwd` first or use the
+    /// free-standing `copy_file` function directly). Uses a temp file
+    /// and rename approach for writing to `target`.
+    pub fn cp<'t>(
+        &self,
+        source: impl MaybeExpandTilde<'t>,
+        target: impl MaybeExpandTilde<'t>,
+    ) -> Result<()> {
+        let_path_expand_tilde!(source);
+        let_path_expand_tilde!(target);
+        if let Some(pluses) = self.pluses() {
+            // Does this mis-represent as running an external command?
+            // No, if string quoting is taken as the indication: no
+            // quoting here, hence not an external command. OK?
+            eprintln!("{pluses} cp {source:?} {target:?}");
+        }
+        let source = self.resolve_path(&source);
+        let target = self.resolve_path(&target);
+        copy_file(&source, &target)
     }
 }
 

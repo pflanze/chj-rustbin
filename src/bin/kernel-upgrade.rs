@@ -14,7 +14,6 @@ use clap::Parser;
 use chj_rustbin::{
     easy_webget::GetToFileError,
     file_make::{CoolDownMessage, MakeError, MakeErrorInfo},
-    io_utils::copy_file::copy_file,
     kernel_upgrade::{
         get_hashes_and_patch::{
             GetAndApplyError, GetHashesAndPatch, LINUX_PATCHING_EXTENSION,
@@ -444,7 +443,7 @@ fn run(
         };
         if let Some(config_path) = &opts.initial_config_path {
             let target_path = kernel_path.as_path().append(".config");
-            copy_file(config_path, &target_path)?;
+            worker.script_context().cp(config_path, &target_path)?;
         }
 
         kernel

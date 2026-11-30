@@ -138,6 +138,17 @@ impl ScriptContext {
         }
     }
 
+    /// Mutating, and unlike for `set_cwd`, `path` is relative to the
+    /// local cwd, not the process cwd, i.e. previous `cd` calls are
+    /// effecting this one.
+    pub fn cd<'t>(&mut self, path: impl MaybeExpandTilde<'t>) {
+        let_path_expand_tilde!(path);
+        if let Some(pluses) = self.pluses() {
+            eprintln!("{pluses} cd {path:?}");
+        }
+        self.cwd = Some(self.resolve_path(&path).into());
+    }
+
     /// Return a new instance with output changed to the given
     /// value. This leads to `out()` to return this and hence
     /// subsequent redirects and `log()` calls to go to this `out`
@@ -268,14 +279,6 @@ impl ScriptContext {
         let path = self.resolve_path(&path);
         std::fs::read_to_string(&path)
             .with_context(|| anyhow!("reading file {path:?}"))
-    }
-
-    pub fn cd<'t>(&mut self, path: impl MaybeExpandTilde<'t>) {
-        let_path_expand_tilde!(path);
-        if let Some(pluses) = self.pluses() {
-            eprintln!("{pluses} cd {path:?}");
-        }
-        self.cwd = Some(path.into());
     }
 
     /// Run prog with args, capturing its stdout, but letting it inherit

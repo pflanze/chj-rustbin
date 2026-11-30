@@ -271,16 +271,6 @@ impl ScriptContext {
         self.cmd_acceptable(prog, args, &[1])
     }
 
-    pub fn catfile<'t>(
-        &self,
-        path: impl MaybeExpandTilde<'t>,
-    ) -> Result<String> {
-        let_path_expand_tilde!(path);
-        let path = self.resolve_path(&path);
-        std::fs::read_to_string(&path)
-            .with_context(|| anyhow!("reading file {path:?}"))
-    }
-
     /// Run prog with args, capturing its stdout, but letting it inherit
     /// stderr. Unlike shell's backtick (subcommand capture), does not
     /// remove a trailing newline.
@@ -508,6 +498,18 @@ impl ScriptContext {
             None,
             acceptable_exit_codes,
         )
+    }
+
+    /// Get the contents of the file at `path` (relative to the local
+    /// cwd)
+    pub fn catfile<'t>(
+        &self,
+        path: impl MaybeExpandTilde<'t>,
+    ) -> Result<String> {
+        let_path_expand_tilde!(path);
+        let path = self.resolve_path(&path);
+        std::fs::read_to_string(&path)
+            .with_context(|| anyhow!("reading file {path:?}"))
     }
 
     /// Get a list of the paths to all items in `dir`, relative to

@@ -443,7 +443,9 @@ fn run(
         };
         if let Some(config_path) = &opts.initial_config_path {
             let target_path = kernel_path.as_path().append(".config");
-            worker.script_context().cp(config_path, &target_path)?;
+            worker
+                .script_context()
+                .cp(config_path, &target_path, None)?;
         }
 
         kernel

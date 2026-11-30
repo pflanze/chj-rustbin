@@ -14,7 +14,8 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use bstr::BString;
 use cj_path_util::{
-    path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
+    path_util::AppendToPath,
+    temp_file::{unbuffered_temp_file_for, Permissions},
 };
 pub use glob::Pattern;
 use maybe_expand_tilde::{let_path_expand_tilde, MaybeExpandTilde};
@@ -597,6 +598,7 @@ impl ScriptContext {
         &self,
         source: impl MaybeExpandTilde<'t>,
         target: impl MaybeExpandTilde<'t>,
+        perms: Option<Permissions>,
     ) -> Result<()> {
         let_path_expand_tilde!(source);
         let_path_expand_tilde!(target);
@@ -608,7 +610,7 @@ impl ScriptContext {
         }
         let source = self.resolve_path(&source);
         let target = self.resolve_path(&target);
-        copy_file(&source, &target)
+        copy_file(&source, &target, perms)
     }
 }
 

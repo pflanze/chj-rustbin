@@ -575,8 +575,8 @@ fn run(
             "kernel-upgrade: \
              fetched or checked {num_updates_fetched_or_checked} patch(es), \
              of which \
-             {num_updates_cooling} are cooling \
-             and {num_updates_applied} were applied"
+             {num_updates_applied} is/were applied and \
+             {num_updates_cooling} is/are cooling"
         );
 
         // Check whether the retrieved version of the kernel is one of

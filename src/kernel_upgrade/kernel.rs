@@ -23,19 +23,44 @@ use crate::{
     },
     script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
-    util::anyhow::AnyhowError,
+    util::{anyhow::AnyhowError, cow::b},
 };
 
-// Also see `KERNEL_INCR_KEY_AND_MAX_AGE`
-const KERNEL_TAR_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>) = (
-    GpgKeyRef {
-        key_type: KeyType::RSA,
-        key_fingerprint: Cow::Borrowed(
-            "647F28654894E3BD457199BE38DBBDC86092693E",
-        ),
-    },
-    Some(Duration::from_secs(30 * 60)),
-);
+// All keys from people most expected to sign the kernel, from
+// https://www.kernel.org/category/signatures.html
+
+#[allow(unused)]
+const KEY_TORVALDS: GpgKeyRef = GpgKeyRef {
+    key_type: KeyType::RSA,
+    owner_name: b("Linus Torvalds"),
+    key_fingerprint: b("ABAF11C65A2970B130ABE3C479BE3E4300411886"),
+};
+
+const KEY_HARTMAN: GpgKeyRef = GpgKeyRef {
+    key_type: KeyType::RSA,
+    owner_name: b("Greg Kroah-Hartman"),
+    key_fingerprint: b("647F28654894E3BD457199BE38DBBDC86092693E"),
+};
+
+#[allow(unused)]
+const KEY_LEVIN: GpgKeyRef = GpgKeyRef {
+    key_type: KeyType::RSA,
+    owner_name: b("Sasha Levin"),
+    key_fingerprint: b("E27E5D8A3403A2EF66873BBCDEA66FF797772CDC"),
+};
+
+#[allow(unused)]
+const KEY_HUTCHINGS: GpgKeyRef = GpgKeyRef {
+    key_type: KeyType::RSA,
+    owner_name: b("Ben Hutchings"),
+    key_fingerprint: b("AC2B29BD34A6AFDDB3F68F35E7BFC8EC95861109"),
+};
+
+/// The key expected to be used for signing--currently only
+/// Kroah-Hartman does it, so expect that.  Also see
+/// `KERNEL_INCR_KEY_AND_MAX_AGE`
+const KERNEL_TAR_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>) =
+    (KEY_HARTMAN, Some(Duration::from_secs(30 * 60)));
 
 #[derive(Debug, Clone)]
 pub struct Kernel<'worker> {

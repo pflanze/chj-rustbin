@@ -29,6 +29,8 @@ impl Display for KeyType {
 
 pub struct GpgKeyRef {
     pub key_type: KeyType,
+    /// Owner information, just for debugging
+    pub owner_name: Cow<'static, str>,
     /// The full fingerprint, without spaces!
     pub key_fingerprint: Cow<'static, str>,
 }
@@ -37,6 +39,7 @@ impl GpgKeyRef {
     fn expected_message(&self) -> String {
         let Self {
             key_type,
+            owner_name: _,
             key_fingerprint,
         } = self;
         format!("using {key_type} key {key_fingerprint}")

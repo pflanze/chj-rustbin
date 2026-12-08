@@ -1,4 +1,4 @@
-use std::{borrow::Cow, path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use crate::{
     file_make::FileMake,
@@ -9,15 +9,17 @@ use crate::{
         kernel_worker::KernelWorker, mode::Action,
     },
     scripting::linux::kernel_version::KernelVersion,
+    util::cow::b,
 };
 
 // Also see `KERNEL_TAR_KEY_AND_MAX_AGE`
 const KERNEL_INCR_KEY_AND_MAX_AGE: (GpgKeyRef, Option<Duration>) = (
     GpgKeyRef {
         key_type: KeyType::RSA,
-        key_fingerprint: Cow::Borrowed(
-            "B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1",
-        ),
+        owner_name: b("automatic signing key"),
+        // XX should not actually rely on that key, see
+        // https://www.kernel.org/category/signatures.html
+        key_fingerprint: b("B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1"),
     },
     Some(Duration::from_secs(30 * 60)),
 );

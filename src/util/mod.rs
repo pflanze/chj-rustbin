@@ -1,5 +1,6 @@
 pub mod anyhow;
 pub mod as_os_str;
+pub mod cow;
 pub mod display_vec;
 pub mod div;
 pub mod forked_drop;

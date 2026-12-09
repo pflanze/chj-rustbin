@@ -295,17 +295,16 @@ pub trait GetTarAndUnpack<'worker>: Fm {
             // Always put the decompressed file into the normal
             // download dir
             self.file_path::<FileKindTarChecked>(DownloadKind::Normal),
-            [
+            (
                 self.get_possibly_cooled_signature()
-                    .map_err(OrAnyhowError::Typed)?
-                    .into_inner(),
+                    .map_err(OrAnyhowError::Typed)?,
                 self.worker()
                     .get_gpg_key(gpg_key_stamp, key_fingerprint)
                     .context("getting gpg key")
                     .map_err(OrAnyhowError::Anyhow)?,
-            ],
+            ),
             |target, dependencies| -> Result<(), AnyhowError> {
-                let [signature_path, _gpg_stamp] = dependencies;
+                let (signature_path, _gpg_stamp) = dependencies;
 
                 // Not making this a build dependency since once
                 // `target` exists it doesn't matter whether this is

@@ -215,17 +215,16 @@ pub trait GetHashesAndPatch<'worker>: Fm {
             FileKindSumsChecked::path(
                 self.sum_files_tmp_dir().append("sha256sums"),
             ),
-            [
+            (
                 self.get_sums_asc(newer_than_paths)
                     .map_err(anyhow::Error::from)
-                    .map_err(AnyhowError)?
-                    .into_inner(),
+                    .map_err(AnyhowError)?,
                 self.worker()
                     .get_gpg_key(gpg_key_stamp, key_fingerprint)
                     .map_err(MakeError::into_make_error)?,
-            ],
+            ),
             |target, dependencies| -> Result<(), AnyhowError> {
-                let [source, _keystamp] = dependencies;
+                let (source, _keystamp) = dependencies;
                 Gpg::default()
                     .verify_unpack(source, target, Some(key))
                     .with_context(|| {
@@ -462,12 +461,12 @@ pub trait GetHashesAndPatch<'worker>: Fm {
 
         self.fm(Action::Retrieve).make(
             target,
-            [
+            (
                 self.worker().linux_path(),
-                self.get_checked().map_err(OrAnyhowError::Typed)?.into(),
-            ],
+                self.get_checked().map_err(OrAnyhowError::Typed)?,
+            ),
             |target, dependencies| -> Result<_, AnyhowError> {
-                let [_linux_path, checked_patch_path] = dependencies;
+                let (_linux_path, checked_patch_path) = dependencies;
 
                 // Temporarily rename directory while patching to
                 // guarantee atomicity

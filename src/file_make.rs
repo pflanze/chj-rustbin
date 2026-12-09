@@ -1,5 +1,6 @@
 //! A make system (file-based like `make`) for use within Rust programs
 
+pub mod into_path_iterator;
 pub mod min_age;
 pub mod target_info;
 
@@ -17,7 +18,8 @@ use anyhow::{anyhow, Context, Result};
 
 use crate::{
     file_make::{
-        min_age::{MinAge, WithMinAge},
+        into_path_iterator::IntoPathIterator,
+        min_age::WithMinAge,
         target_info::{Ageing, TargetInfo},
     },
     sync::lock_anyway::LockAnyway,
@@ -129,49 +131,6 @@ where
             MakeError::Missing(path) => MakeError::Missing(path),
             MakeError::NotOldEnough(paths) => MakeError::NotOldEnough(paths),
         }
-    }
-}
-
-// XX there is also `trait IntoIteratorWithBottom` now, but it seems
-// problematic enough that I won't change this code yet.
-pub trait IntoPathIterator {
-    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>>;
-}
-
-impl<P: AsRef<Path> + MinAge> IntoPathIterator for &[P] {
-    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
-        self.iter().map(|p| WithMinAge {
-            min_age: p.min_age(),
-            dependency: p.as_ref(),
-        })
-    }
-}
-
-impl<P: AsRef<Path> + MinAge> IntoPathIterator for Vec<P> {
-    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
-        self.iter().map(|p| WithMinAge {
-            min_age: p.min_age(),
-            dependency: p.as_ref(),
-        })
-    }
-}
-
-impl<const N: usize, P: AsRef<Path> + MinAge> IntoPathIterator for [P; N] {
-    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
-        self.iter().map(|p| WithMinAge {
-            min_age: p.min_age(),
-            dependency: p.as_ref(),
-        })
-    }
-}
-
-impl IntoPathIterator for () {
-    fn into_path_iterator(&self) -> impl Iterator<Item = WithMinAge<&Path>> {
-        let paths: &'static [&'static Path] = &[];
-        paths.iter().map(|p| WithMinAge {
-            min_age: p.min_age(),
-            dependency: p.as_ref(),
-        })
     }
 }
 

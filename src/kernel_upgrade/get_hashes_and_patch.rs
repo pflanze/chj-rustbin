@@ -21,7 +21,7 @@ use cj_path_util::{
 };
 
 use crate::{
-    def_file_kind, def_file_kind_with_suffix, def_from_file_kind_to_file_kind,
+    def_file_kind, def_file_kind_with_suffix,
     easy_webget::{EasyWebget, GetToFileError},
     file_make::{
         min_age::WithMinAge,
@@ -36,7 +36,7 @@ use crate::{
         fm::Fm,
         get_tar_and_unpack::DownloadKind,
         kernel::Kernel,
-        kernel_worker::{FileKindChecked, KernelWorker},
+        kernel_worker::KernelWorker,
         mode::Action,
         path_file_hashes::PathFileHashes,
     },
@@ -105,8 +105,6 @@ def_file_kind_with_suffix! {
 
 impl FileKindPatch for FileKindPatchXzChecked {}
 
-def_from_file_kind_to_file_kind! {FileKindPatchXzChecked => FileKindChecked}
-
 def_file_kind_with_suffix! {
     {
         /// Path to a file with the hash for one file,
@@ -128,8 +126,6 @@ def_file_kind_with_suffix! {
     "checked",
     "checked hash"
 }
-
-def_from_file_kind_to_file_kind! {FileKindHashFileChecked => FileKindChecked}
 
 /// Get patch hashes and verify the signature on them, as well as the
 /// patch files themselves.

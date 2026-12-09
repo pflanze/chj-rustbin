@@ -420,7 +420,8 @@ pub trait GetHashesAndPatch<'worker>: Fm {
 
                             if sum_expected == sum.as_bytes() {
                                 eprintln!(
-                                    "hashes for {target:?} match: {sum_expected} == {sum}"
+                                    "hash for {target:?} matches \
+                                     the expected {sum_expected:?}"
                                 );
 
                                 // Do not use rename--it would lead to re-fetching of

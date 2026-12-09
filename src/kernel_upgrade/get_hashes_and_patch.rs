@@ -35,14 +35,13 @@ use crate::{
         file_kind::{FileKind, FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         get_tar_and_unpack::DownloadKind,
-        hash_file::HashFile,
         kernel::Kernel,
         kernel_worker::{FileKindChecked, KernelWorker},
         mode::Action,
         path_file_hashes::PathFileHashes,
     },
     path::add_ext::AddExt,
-    scripting::linux::kernel_version::KernelVersion,
+    scripting::{linux::kernel_version::KernelVersion, sha256sum::Sha256Hash},
     util::{
         anyhow::{AnyhowError, OrAnyhowError},
         link_ops::link_rename,
@@ -331,7 +330,7 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         DownloadKind::Second,
                     )?;
                     // Check that upstream didn't change the hash
-                    HashFile::check_equal(&first.dependency, &second)
+                    Sha256Hash::check_equal_hash_file(&first.dependency, &second)
                         .map_err(AnyhowError)?;
                     link_rename(&second, &target)
                         .with_context(|| anyhow!(
@@ -413,12 +412,11 @@ pub trait GetHashesAndPatch<'worker>: Fm {
                         ],
                         |_target_again, dependencies| -> Result<(), AnyhowError> {
                             let [hash_file_path] = dependencies;
-                            let contents = HashFile:: read(hash_file_path)?;
-                            let sum_expected = contents.sum();
+                            let sum_expected = Sha256Hash::read_hash_file(hash_file_path)?;
                             let sum = self.worker().script_context()
                                 .sha256sum(unchecked_patch_path)?;
 
-                            if sum_expected == sum.as_bytes() {
+                            if sum_expected == sum {
                                 eprintln!(
                                     "hash for {target:?} matches \
                                      the expected {sum_expected:?}"

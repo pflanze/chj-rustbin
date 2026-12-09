@@ -1,5 +1,5 @@
-use anyhow::{anyhow, bail, Context, Result};
-use bstr::{BStr, BString};
+use anyhow::{anyhow, Context, Result};
+use bstr::BString;
 
 use crate::{
     kernel_upgrade::{
@@ -9,15 +9,12 @@ use crate::{
             FileKindHashFileChecked, FileKindHashFileCooling,
         },
     },
-    text::parseutil::parse_hex_digit,
+    scripting::sha256sum::Sha256Hash,
 };
 
-pub struct HashFile {
-    sum: BString,
-}
-
-impl HashFile {
-    pub fn check_equal(
+impl Sha256Hash {
+    /// Ensure two files holding hash values contain the same value
+    pub fn check_equal_hash_file(
         first: &FilePath<FileKindHashFileCooling>,
         second: &FilePath<FileKindHashFileCooling>,
     ) -> Result<Self> {
@@ -27,30 +24,15 @@ impl HashFile {
         })
     }
 
-    fn from_bstring(content: BString) -> Result<Self> {
-        let expected_len = 64;
-        let actual_len = content.len();
-        if actual_len != expected_len {
-            bail!("expected length {expected_len} but got {actual_len}")
-        }
-        for b in &*content {
-            let c: char = char::from_u32(*b as u32)
-                .ok_or_else(|| anyhow!("invalid character code {b:?}"))?;
-            parse_hex_digit(c)?;
-        }
-        Ok(Self { sum: content })
-    }
-
-    pub fn read(path: &FilePath<FileKindHashFileChecked>) -> Result<Self> {
+    /// Read the hash from a file holding it
+    pub fn read_hash_file(
+        path: &FilePath<FileKindHashFileChecked>,
+    ) -> Result<Self> {
         let content = BString::from(
             std::fs::read(path)
                 .with_context(|| anyhow!("reading file {path:?}"))?,
         );
         Self::from_bstring(content)
             .with_context(|| anyhow!("checking content of hash file {path:?}"))
-    }
-
-    pub fn sum(&self) -> &BStr {
-        self.sum.as_ref()
     }
 }

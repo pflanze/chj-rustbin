@@ -1,10 +1,11 @@
 use std::{env::home_dir, path::PathBuf};
 
-use anyhow::{anyhow, bail, Result};
-use chj_rustbin::gen_calendar::holidays::Holidays;
+use anyhow::{anyhow, Result};
+use chj_rustbin::{gen_calendar::holidays::Holidays, mystring::MyString24};
 use chrono::{Datelike, NaiveDate, Weekday};
 use cj_path_util::path_util::AppendToPath;
 use clap::Parser;
+use itertools::Itertools;
 
 pub const DAYS_SHORT: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -24,11 +25,11 @@ fn main() -> Result<()> {
 
     let home = home_dir().ok_or_else(|| anyhow!("cannot get home dir"))?;
 
-    let holidays_paths: &[(PathBuf, &dyn Fn(&str) -> String)] = &[
+    let holidays_paths: &[(PathBuf, &dyn Fn(&str) -> MyString24)] = &[
         // path, conversion
-        ((&home).append(".holidays.tsv"), &|s: &str| s.to_owned()),
+        ((&home).append(".holidays.tsv"), &|s: &str| s.into()),
         ((&home).append(".festivaldays.tsv"), &|s: &str| {
-            format!("({s})")
+            format!("({s})").into()
         }),
     ];
 
@@ -39,7 +40,7 @@ fn main() -> Result<()> {
 
     let holidays = holidayss
         .into_iter()
-        .reduce(|a, b| a.merge(&b))
+        .reduce(|a, b| a.merge(b))
         .ok_or_else(|| anyhow!("have no hollidays files"))?;
     // dbg!(&holidays);
 
@@ -56,11 +57,9 @@ fn main() -> Result<()> {
         let iso_week = t.iso_week();
         let week = iso_week.week();
 
-        let holiday_str = if let Some((hname, hweek)) = holidays.get(&t) {
-            if u32::from(*hweek) != week {
-                bail!("holiday with invalid week given?: {hweek} instead of {week}")
-            }
-            format!("  {hname}")
+        let holiday_str = if let Some(items) = holidays.get(&t) {
+            let s = items.iter().join(", ");
+            format!("  {s}")
         } else {
             "".into()
         };

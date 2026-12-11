@@ -4,8 +4,9 @@ use anyhow::{anyhow, bail, Context, Result};
 use chrono::{Datelike, NaiveDate};
 
 use crate::{
+    mystring::MyString24,
     text::parseutil::find_word,
-    util::{display_vec::DebugItems, hashmap::hashmap_union},
+    util::{display_vec::DebugItems, hashmap::hashmap_union_add},
 };
 
 pub const DAYS_LONG: [[&str; 2]; 7] = [
@@ -44,20 +45,20 @@ fn translate_date(mut s: String) -> String {
     s
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Holidays {
-    /// to holiday name and week
-    h: Arc<HashMap<NaiveDate, (String, u8)>>,
+    /// to holiday name
+    h: Arc<HashMap<NaiveDate, Vec<MyString24>>>,
 }
 
 impl Holidays {
     pub fn read_file(
         path: &Path,
-        convert: impl Fn(&str) -> String,
+        convert: impl Fn(&str) -> MyString24,
     ) -> Result<Self> {
         let contents = read_to_string(path)?;
 
-        let mut h = HashMap::new();
+        let mut h: HashMap<NaiveDate, Vec<MyString24>> = HashMap::new();
 
         for (lineno, line) in contents.split_terminator('\n').enumerate() {
             (|| -> Result<()> {
@@ -95,7 +96,27 @@ impl Holidays {
                         }
                         .trim();
 
-                        h.insert(date_t, (convert(holiday_name), week));
+                        let expected_week = date_t.iso_week().week();
+                        if u32::from(week) != expected_week {
+                            bail!(
+                                "holiday with invalid week given: {week} \
+                                 instead of {expected_week} for {date_t}"
+                            )
+                        }
+
+                        let val = convert(holiday_name);
+                        match h.entry(date_t) {
+                            std::collections::hash_map::Entry::Occupied(
+                                occupied_entry,
+                            ) => {
+                                occupied_entry.into_mut().push(val);
+                            }
+                            std::collections::hash_map::Entry::Vacant(
+                                vacant_entry,
+                            ) => {
+                                vacant_entry.insert(vec![val]);
+                            }
+                        }
                     }
                     _ => bail!("expected 3 fields, got: {}", DebugItems(&v)),
                 }
@@ -110,15 +131,16 @@ impl Holidays {
         Ok(Self { h: Arc::new(h) })
     }
 
-    pub fn merge(&self, other: &Self) -> Self {
+    pub fn merge(self, other: Self) -> Self {
+        let Self { h: a } = self;
+        let Self { h: b } = other;
         Self {
-            // XXX oh, loses entries, really need multi-value leafs
-            // now?
-            h: hashmap_union(self.h.clone(), other.h.clone()),
+            h: hashmap_union_add(a, b),
         }
     }
 
-    pub fn get(&self, day: &NaiveDate) -> Option<&(String, u8)> {
-        self.h.get(day)
+    /// If returning Some, always has items in the slice.
+    pub fn get(&self, day: &NaiveDate) -> Option<&[MyString24]> {
+        self.h.get(day).map(|v| v.as_slice())
     }
 }

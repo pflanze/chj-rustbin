@@ -4,6 +4,7 @@ pub mod cow;
 pub mod display_vec;
 pub mod div;
 pub mod forked_drop;
+pub mod hashmap;
 pub mod into_iterator_with_bottom;
 pub mod io;
 pub mod let_format_or;

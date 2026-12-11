@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use anyhow::{anyhow, bail, Result};
 
 pub fn is_all(s: &str, pred: impl Fn(char) -> bool) -> bool {
@@ -140,6 +142,64 @@ pub fn parse_byte_multiplier(s: &str) -> Result<u64> {
     }
 }
 
+/// Find a needle that is surrounded by either the start or end of the
+/// haystack, or non-word characters if so requested. (The wording of
+/// the `require_boundary_*` parameters matches the situation when
+/// `needle` starts and ends with a word character itself, but that is
+/// not checked.)
+///
+/// Needle must not be empty, or None is returned.
+pub fn find_word<'s>(
+    haystack: &'s str,
+    require_boundary_left: bool,
+    needle: &str,
+    require_boundary_right: bool,
+) -> Option<Range<usize>> {
+    if needle.is_empty() {
+        return None;
+    }
+
+    let mut start = 0;
+    loop {
+        if let Some(substart) = haystack[start..].find(needle) {
+            start += substart;
+            let left_is_ok = if require_boundary_left {
+                if let Some(c) = haystack[0..start].chars().rev().next() {
+                    !c.is_alphanumeric()
+                } else {
+                    true
+                }
+            } else {
+                true
+            };
+            let end = start + needle.len();
+            let mut post = haystack[end..].char_indices();
+            let first_post = post.next();
+            let right_is_ok = if require_boundary_right {
+                if let Some((_, c)) = first_post {
+                    !c.is_alphanumeric()
+                } else {
+                    true
+                }
+            } else {
+                true
+            };
+            if left_is_ok && right_is_ok {
+                return Some(start..end);
+            }
+
+            if let Some((i, _)) = post.next() {
+                start += i;
+            } else {
+                // reached EOF after the needle
+                return None;
+            }
+        } else {
+            return None;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,5 +265,24 @@ mod tests {
             parse_hex::<2>("bcd").err().unwrap().to_string(),
             "hex string too short"
         );
+    }
+
+    #[test]
+    fn t_find_word() {
+        let t = find_word;
+        assert_eq!(t(" 2024", true, "2024", true), Some(1..5));
+        assert_eq!(t(" 2024", false, "2024", false), Some(1..5));
+        assert_eq!(t(" 2024", false, "20", false), Some(1..3));
+        assert_eq!(t(" 2024", true, "20", false), Some(1..3));
+        assert_eq!(t(" 2024", false, "20", true), None);
+
+        assert_eq!(t(" 2024 2320", false, "20", false), Some(1..3));
+        assert_eq!(t(" 2024 2320", false, "20", true), Some(8..10));
+        assert_eq!(t(" 2024 2320", true, "20", true), None);
+
+        assert_eq!(t(" 2024 2320", true, "33", true), None);
+        assert_eq!(t(" 2024 2320", true, "", true), None);
+        assert_eq!(t("", true, "", true), None);
+        assert_eq!(t("", true, "33", true), None);
     }
 }

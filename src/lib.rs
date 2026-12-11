@@ -16,6 +16,7 @@ pub mod efficient_regex;
 pub mod file_make;
 pub mod filtered;
 pub mod fp;
+pub mod gen_calendar;
 pub mod get_terminal_width;
 pub mod gpg;
 pub mod grep;

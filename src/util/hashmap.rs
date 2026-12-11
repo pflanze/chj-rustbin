@@ -1,18 +1,18 @@
-use std::{collections::HashMap, hash::Hash};
+use std::{collections::HashMap, hash::Hash, ops::Deref, sync::Arc};
 
 /// Return a map that contains the keys of either argument, and the
 /// values of `a` for cases where both have an entry for the same key.
 pub fn hashmap_union<K: Hash + Eq + Clone, V: Clone>(
-    a: &HashMap<K, V>,
-    b: &HashMap<K, V>,
-) -> HashMap<K, V> {
+    a: Arc<HashMap<K, V>>,
+    b: Arc<HashMap<K, V>>,
+) -> Arc<HashMap<K, V>> {
     if a.is_empty() {
-        b.clone()
+        b
     } else if b.is_empty() {
-        a.clone()
+        a
     } else {
-        let mut h = a.clone();
-        for (k, v) in b {
+        let mut h = a.deref().clone();
+        for (k, v) in &*b {
             match h.entry(k.clone()) {
                 std::collections::hash_map::Entry::Occupied(_) => (),
                 std::collections::hash_map::Entry::Vacant(vacant_entry) => {
@@ -20,6 +20,6 @@ pub fn hashmap_union<K: Hash + Eq + Clone, V: Clone>(
                 }
             }
         }
-        h
+        Arc::new(h)
     }
 }

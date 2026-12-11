@@ -1,4 +1,4 @@
-use std::{collections::HashMap, hash::Hash, ops::Deref, sync::Arc};
+use std::{collections::HashMap, hash::Hash, sync::Arc};
 
 /// Return a map that contains the keys of either argument, and the
 /// values of `a` for cases where both have an entry for the same key.
@@ -11,7 +11,8 @@ pub fn hashmap_union<K: Hash + Eq + Clone, V: Clone>(
     } else if b.is_empty() {
         a
     } else {
-        let mut h = a.deref().clone();
+        let mut a = a;
+        let h = Arc::make_mut(&mut a);
         for (k, v) in &*b {
             match h.entry(k.clone()) {
                 std::collections::hash_map::Entry::Occupied(_) => (),
@@ -20,6 +21,6 @@ pub fn hashmap_union<K: Hash + Eq + Clone, V: Clone>(
                 }
             }
         }
-        Arc::new(h)
+        a
     }
 }

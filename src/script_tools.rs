@@ -71,7 +71,10 @@ impl ScriptContext {
                               +++++++++++++++++++++++++++++++++++++++++++++++++++++++++\
                               +++++++++++++++++++++++++++++++++++++++++++++++++++++++++\
                               +++++++++++++++++++++++++++";
-        self.x.map(|n| &PLUSES[0..(n as usize)])
+        const {
+            assert!(PLUSES.len() == 255);
+        }
+        self.x.map(|n: u8| &PLUSES[0..(n as usize)])
     }
 
     /// Return a locked output filehandle to either self.output, or if

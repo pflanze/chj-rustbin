@@ -8,6 +8,8 @@ use crate::{
 
 pub trait IsCooling {}
 
+/// Check identical contents of two files, e.g. signature files, or
+/// files containing a single hash value.
 pub fn check_equal_content<Kind: FileKind + IsCooling>(
     first: &FilePath<Kind>,
     second: &FilePath<Kind>,
@@ -15,12 +17,10 @@ pub fn check_equal_content<Kind: FileKind + IsCooling>(
     let first = first.as_ref();
     let second = second.as_ref();
     let a = std::fs::read(first)
-        .with_context(|| anyhow!("reading the first signature file, {first:?}"))
+        .with_context(|| anyhow!("reading the first file, {first:?}"))
         .map_err(AnyhowError)?;
     let b = std::fs::read(second)
-        .with_context(|| {
-            anyhow!("reading the second signature file, {second:?}")
-        })
+        .with_context(|| anyhow!("reading the second file, {second:?}"))
         .map_err(AnyhowError)?;
     if a != b {
         Err(AnyhowError(anyhow!(

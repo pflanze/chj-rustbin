@@ -17,7 +17,7 @@ use external_webget::RequestError;
 
 pub(super) fn update<'w>(
     mode: Mode,
-    _stable_kernel_versions: &impl TryForce,
+    _stable_kernel_version_on_track: &impl TryForce,
     ret: &mut UpdateReturn<'w>,
 ) -> Result<()> {
     let Err(e) = (|| -> Result<Infallible, OrAnyhowError<GetAndApplyError>> {

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use lazy_result::{lazyresult, TryForce};
 
 use crate::{
@@ -72,21 +72,39 @@ impl UpdatePrinciple {
             current_kernel,
         } = update_context;
 
+        let original_current_version = current_kernel.version().clone();
         let mut ret = UpdateReturn::new(current_kernel);
 
         if !mode.do_retrieve() {
             return Ok(ret);
         }
 
-        let stable_kernel_versions = lazyresult! {
-            worker.webget_stable_kernel_versions()
+        let stable_kernel_version_on_track = lazyresult! {
+            let stable_kernel_versions = worker.webget_stable_kernel_versions()?;
+            let matching_versions: Vec<_> =  stable_kernel_versions.iter().filter(
+                |stable| stable.on_patchlevel() == original_current_version.on_patchlevel()
+            ).collect();
+            match matching_versions.as_slice() {
+                [version] => Ok((*version).clone()),
+                [] => bail!(
+                    "the current kernel version {original_current_version} is not on \
+                     one of the indicated stable version tracks: {}",
+                    DisplayItems(&stable_kernel_versions)
+                ),
+                _ => bail!(
+                    "there is more than one kernel on the \
+                     same stable version track: {}",
+                    DisplayItems(&stable_kernel_versions)
+                ),
+
+            }
         };
 
         let update = match self {
             UpdatePrinciple::IncrPatch => via_incr_patch::update,
             UpdatePrinciple::Tar => todo!(),
         };
-        update(mode, &stable_kernel_versions, &mut ret)?;
+        update(mode, &stable_kernel_version_on_track, &mut ret)?;
         let UpdateReturn {
             current_kernel,
             current_fetched_kernel: _,
@@ -108,16 +126,12 @@ impl UpdatePrinciple {
         // Check whether the retrieved version of the kernel is one of
         // the officially stable ones
         if check_stable {
-            let stable_kernel_versions = stable_kernel_versions.try_force()?;
+            let stable = stable_kernel_version_on_track.try_force()?;
             let cur = current_kernel.version();
-            if !stable_kernel_versions
-                .iter()
-                .any(|stable| stable.on_patchlevel() == cur.on_patchlevel())
-            {
+            if !(stable.on_patchlevel() == cur.on_patchlevel()) {
                 Err(anyhow!(
                     "the current kernel version {cur} is not on \
-                     one of the indicated stable version tracks: {}",
-                    DisplayItems(stable_kernel_versions)
+                     the expected stable version track: {cur} vs. {stable}"
                 ))?
             }
         }

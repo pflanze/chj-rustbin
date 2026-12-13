@@ -195,3 +195,13 @@ macro_rules! lazyresult {
         $crate::LazyResult::new(|| { $($body)* })
     }
 }
+
+/// Shadow a variable with its forced value
+///
+/// Dispatches errors via `?`.
+#[macro_export]
+macro_rules! try_force {
+    { $var:ident } => {
+        let $var = $var.try_force()?;
+    }
+}

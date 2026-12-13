@@ -1,6 +1,7 @@
 /// Yet another small string implementation, with more optimized space than KString offers.
 // ~Just for fun.
 use std::{
+    borrow::Borrow,
     cell::Cell,
     fmt::{Debug, Display},
     hash::Hash,
@@ -237,6 +238,12 @@ impl<const N: usize> Deref for MyString<N> {
     type Target = str;
 
     fn deref(&self) -> &Self::Target {
+        self.as_ref()
+    }
+}
+
+impl<const N: usize> Borrow<str> for MyString<N> {
+    fn borrow(&self) -> &str {
         self.as_ref()
     }
 }

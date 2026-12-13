@@ -1,6 +1,7 @@
 use std::convert::Infallible;
 
 use anyhow::{Context, Result};
+use lazy_result::TryForce;
 
 use crate::{
     easy_webget::GetToFileError,
@@ -14,7 +15,11 @@ use crate::{
 };
 use external_webget::RequestError;
 
-pub(super) fn update<'w>(mode: Mode, ret: &mut UpdateReturn<'w>) -> Result<()> {
+pub(super) fn update<'w>(
+    mode: Mode,
+    _stable_kernel_versions: &impl TryForce,
+    ret: &mut UpdateReturn<'w>,
+) -> Result<()> {
     let Err(e) = (|| -> Result<Infallible, OrAnyhowError<GetAndApplyError>> {
         // Retrieve and apply as far as possible, if
         // application isn't possible, still continue to

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use anyhow::{anyhow, Result};
+use lazy_result::{lazyresult, TryForce};
 
 use crate::{
     kernel_upgrade::{kernel::Kernel, kernel_worker::KernelWorker, mode::Mode},
@@ -77,11 +78,15 @@ impl UpdatePrinciple {
             return Ok(ret);
         }
 
+        let stable_kernel_versions = lazyresult! {
+            worker.webget_stable_kernel_versions()
+        };
+
         let update = match self {
             UpdatePrinciple::IncrPatch => via_incr_patch::update,
             UpdatePrinciple::Tar => todo!(),
         };
-        update(mode, &mut ret)?;
+        update(mode, &stable_kernel_versions, &mut ret)?;
         let UpdateReturn {
             current_kernel,
             current_fetched_kernel: _,
@@ -103,8 +108,7 @@ impl UpdatePrinciple {
         // Check whether the retrieved version of the kernel is one of
         // the officially stable ones
         if check_stable {
-            let stable_kernel_versions =
-                worker.webget_stable_kernel_versions()?;
+            let stable_kernel_versions = stable_kernel_versions.try_force()?;
             let cur = current_kernel.version();
             if !stable_kernel_versions
                 .iter()
@@ -113,7 +117,7 @@ impl UpdatePrinciple {
                 Err(anyhow!(
                     "the current kernel version {cur} is not on \
                      one of the indicated stable version tracks: {}",
-                    DisplayItems(&stable_kernel_versions)
+                    DisplayItems(stable_kernel_versions)
                 ))?
             }
         }

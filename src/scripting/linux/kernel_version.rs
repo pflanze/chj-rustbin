@@ -14,6 +14,7 @@ use cj_path_util::path_util::AppendToPath;
 
 use crate::{
     kernel_upgrade::file_kind::{FileKindWithSuffix, FileName},
+    mystring::MyString24,
     script_tools::ScriptContext,
 };
 
@@ -24,9 +25,9 @@ pub struct KernelVersion {
     pub version: u16,
     pub patchlevel: u16,
     pub sublevel: u16,
-    pub extraversion: Option<String>,
+    pub extraversion: Option<MyString24>,
     /// "+...", e.g. added by Debian, present in `uname -r`
-    pub packageversion: Option<String>,
+    pub packageversion: Option<MyString24>,
 }
 
 impl FromStr for KernelVersion {
@@ -58,8 +59,8 @@ impl FromStr for KernelVersion {
             sublevel: sublevel_str.parse().with_context(|| {
                 anyhow!("parsing 'sublevel' number in {s:?}")
             })?,
-            extraversion: extraversion.map(ToOwned::to_owned),
-            packageversion: packageversion.map(ToOwned::to_owned),
+            extraversion: extraversion.map(Into::into),
+            packageversion: packageversion.map(Into::into),
         })
     }
 }
@@ -87,7 +88,7 @@ impl Display for KernelVersion {
 }
 
 fn get_field<T: FromStr>(
-    keyvals: &BTreeMap<String, String>,
+    keyvals: &BTreeMap<MyString24, MyString24>,
     field: &str,
 ) -> Result<T>
 where
@@ -101,7 +102,7 @@ where
 }
 
 fn get_field_opt<T: FromStr>(
-    keyvals: &BTreeMap<String, String>,
+    keyvals: &BTreeMap<MyString24, MyString24>,
     field: &str,
 ) -> Result<Option<T>>
 where
@@ -127,16 +128,16 @@ impl KernelVersion {
     ) -> Result<Self> {
         let path = directory.append("Makefile");
         let m = ctx.catfile(path)?;
-        let keyvals: BTreeMap<String, String> = m
+        let keyvals: BTreeMap<MyString24, MyString24> = m
             .lines()
             .map(|line| line.trim())
             .take_while(|line| !line.is_empty())
             .filter(|line| !line.starts_with('#'))
-            .map(|line| -> Result<_> {
+            .map(|line| -> Result<(MyString24, MyString24)> {
                 let (key, val) = line.split_once('=').ok_or_else(|| {
                     anyhow!("file expected to start with key = val lines")
                 })?;
-                Ok((key.trim().to_owned(), val.trim().to_owned()))
+                Ok((key.trim().into(), val.trim().into()))
             })
             .collect::<Result<_>>()?;
         let version = get_field(&keyvals, "VERSION")?;

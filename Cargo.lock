@@ -166,6 +166,7 @@ dependencies = [
  "into-cow-path",
  "itertools",
  "kstring",
+ "lazy-result",
  "lazy_static",
  "libc",
  "log",
@@ -675,6 +676,10 @@ name = "kstring"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8b310ccceade8121d7d77fee406160e457c2f4e7c7982d589da3499bc7ea4526"
+
+[[package]]
+name = "lazy-result"
+version = "0.1.0"
 
 [[package]]
 name = "lazy_static"

@@ -2,6 +2,19 @@
 
 use std::{cell::UnsafeCell, fmt};
 
+pub trait TryForce {
+    type Value;
+    type Error;
+
+    /// Only ever returns `Self::Error` once; may panic if called
+    /// again after already returning it.
+    fn try_force(&self) -> Result<&Self::Value, Self::Error>;
+
+    /// Only ever returns `Self::Error` once; may panic if called
+    /// again after already returning it.
+    fn try_force_mut(&mut self) -> Result<&mut Self::Value, Self::Error>;
+}
+
 /// A promise for a value, that upon forcing can produce an error
 ///
 /// Does not store error resuls from the thunk in the promise, so that
@@ -39,8 +52,13 @@ impl<T, E, F: FnOnce() -> Result<T, E>> LazyResult<T, E, F> {
             Err(f) => f(),
         }
     }
+}
 
-    pub fn force(&self) -> Result<&T, E> {
+impl<T, E, F: FnOnce() -> Result<T, E>> TryForce for LazyResult<T, E, F> {
+    type Value = T;
+    type Error = E;
+
+    fn try_force(&self) -> Result<&T, E> {
         let rf = unsafe {
             // Safe because access is private, Self is not Sync or
             // Send, it is initialized, and swapped. Drop still runs
@@ -71,7 +89,7 @@ impl<T, E, F: FnOnce() -> Result<T, E>> LazyResult<T, E, F> {
         }
     }
 
-    pub fn force_mut(&mut self) -> Result<&mut T, E> {
+    fn try_force_mut(&mut self) -> Result<&mut T, E> {
         let rf = self.0.get_mut();
         match rf {
             InnerLazyResult::Thunk(_) => {
@@ -119,7 +137,7 @@ impl<T: fmt::Debug, E, F: FnOnce() -> Result<T, E>> fmt::Debug
 mod tests {
     use std::cell::Cell;
 
-    use crate::lazyresult;
+    use crate::{lazyresult, TryForce};
 
     struct Foo<'t>(&'t Cell<i32>);
 
@@ -150,7 +168,7 @@ mod tests {
         //     write.send(l);
         // }
         assert_eq!(counter.get(), 0);
-        let foo = l.force()?;
+        let foo = l.try_force()?;
         assert_eq!(foo.0.get(), 0);
         drop(l);
         assert_eq!(counter.get(), 1);

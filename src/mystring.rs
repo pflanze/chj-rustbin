@@ -3,11 +3,13 @@
 use std::{
     borrow::Borrow,
     cell::Cell,
+    convert::Infallible,
     fmt::{Debug, Display},
     hash::Hash,
     mem::{transmute, ManuallyDrop},
     ops::Deref,
     path::Path,
+    str::FromStr,
     sync::Arc,
 };
 
@@ -245,6 +247,14 @@ impl<const N: usize> Deref for MyString<N> {
 impl<const N: usize> Borrow<str> for MyString<N> {
     fn borrow(&self) -> &str {
         self.as_ref()
+    }
+}
+
+impl<const N: usize> FromStr for MyString<N> {
+    type Err = Infallible;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self::from(s))
     }
 }
 

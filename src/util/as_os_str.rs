@@ -18,9 +18,11 @@ impl<T: AsRef<OsStr>> AsOsStr for T {
 #[macro_export]
 macro_rules! os {
     [ $($arg:expr),* $(,)? ] => { {
+        #[allow(unused)]
         use $crate::util::as_os_str::AsOsStr;
-        [
+        let a: [&std::ffi::OsStr; _] = [
             $(($arg).as_os_str()),*
-        ]
+        ];
+        a
     } }
 }

@@ -9,3 +9,4 @@ pub mod kernel_patch;
 pub mod kernel_worker;
 pub mod mode;
 pub mod path_file_hashes;
+pub mod update;

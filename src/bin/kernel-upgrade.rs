@@ -1,5 +1,4 @@
 use std::{
-    convert::Infallible,
     fmt::Display,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -12,28 +11,23 @@ use cj_path_util::path_util::AppendToPath;
 use clap::Parser;
 
 use chj_rustbin::{
-    easy_webget::GetToFileError,
-    file_make::{CoolDownMessage, MakeError, MakeErrorInfo},
+    file_make::{CoolDownMessage, MakeErrorInfo},
     kernel_upgrade::{
-        get_hashes_and_patch::{
-            GetAndApplyError, GetHashesAndPatch, LINUX_PATCHING_EXTENSION,
-        },
+        get_hashes_and_patch::LINUX_PATCHING_EXTENSION,
         get_tar_and_unpack::GetTarAndUnpack,
         kernel_worker::{KernelWorker, KernelWorkerError, KernelWorkerOpts},
         mode::{Action, Mode},
+        update::{UpdateContext, UpdatePrinciple, UpdateReturn},
     },
     path::add_ext::AddExt,
     script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
     util::{
-        anyhow::OrAnyhowError,
-        display_vec::DisplayItems,
         network_interface::{external_interfaces, SummarizeAs},
         num_hardware_threads::num_hardware_threads,
     },
     utillib::{into_arc_path::IntoArcPath, show_list::ShowList},
 };
-use external_webget::RequestError;
 use fancy_duration::FancyDuration;
 use glob::Pattern;
 use libc::uid_t;
@@ -378,14 +372,14 @@ fn run(
         };
 
     let linux_path = worker.linux_path();
-    let mut current_kernel = if linux_path.exists() {
+    let current_kernel = if linux_path.exists() {
         worker.get_current_kernel_from_makefile()?
     } else {
         let Some(version) = &opts.initial_linux_version else {
             // Report an error; embed a hint about left-over renamed
             // kernel dirs, if any
             let kernel_dirs = match (|| -> Result<_> {
-                let linux_path = worker.linux_path();
+                //XX can just use outer context right? let linux_path = worker.linux_path();
                 let dir = linux_path
                     .parent()
                     .ok_or_else(|| anyhow!("no parent for {linux_path:?}"))?;
@@ -451,152 +445,22 @@ fn run(
         kernel
     };
 
-    let mut current_fetched_kernel = current_kernel.clone();
-    let mut num_updates_fetched_or_checked = 0;
-    let mut num_updates_cooling = 0;
-    let mut num_updates_applied = 0;
-    let mut cooling_paths = None;
+    // XXX move to Opts
+    let update_principle = UpdatePrinciple::IncrPatch;
 
-    if opts.mode.do_retrieve() {
-        let Err(e) =
-            (|| -> Result<Infallible, OrAnyhowError<GetAndApplyError>> {
-                // Retrieve and apply as far as possible, if
-                // application isn't possible, still continue to
-                // retrieve till the end of the upstream chain (to get
-                // the files early so they can cool down). Thus have a
-                // second iteration variable for the latter (for the
-                // actual incrementing, whereas `current_kernel` is
-                // only written to until that ends).
-                let mut do_apply = true;
-                loop {
-                    if do_apply {
-                        eprintln!(
-                            "current kernel = {}",
-                            current_kernel.version()
-                        );
-
-                        if opts.mode.do_make_oldconfig() {
-                            // There are no cooling errors here as no
-                            // changes are being applied.
-                            current_kernel
-                                .make_oldconfig()
-                                .context("running make oldconfig")?;
-                        } else {
-                            eprintln!(
-                                "skipping `make oldconfig` since running in {} mode",
-                                opts.mode
-                            );
-                        }
-                    }
-
-                    let patch = current_fetched_kernel
-                        .the_patch_to_the_next_point_version();
-                    if do_apply {
-                        match patch.get_and_apply() {
-                            Ok(kernel) => {
-                                current_kernel = kernel;
-                                num_updates_applied += 1;
-                            }
-                            Err(e) => {
-                                if let Some(paths) = e.maybe_not_old_enough() {
-                                    // Stop applying further patches
-                                    // from here onwards (even if they
-                                    // are old enough, since this
-                                    // kernel has not been applied so
-                                    // it would fail--OK *should* just
-                                    // fail in not old enough again
-                                    // since it should first want to
-                                    // apply the older patch but
-                                    // currently it doesn't work that
-                                    // way)
-                                    do_apply = false;
-                                    cooling_paths = Some(paths.to_vec());
-                                    eprintln!("{}", CoolDownMessage(paths));
-                                    num_updates_cooling += 1;
-                                } else {
-                                    Err(OrAnyhowError::Typed(e))?
-                                }
-                            }
-                        }
-                    } else {
-                        match patch.get_checked() {
-                            Ok(_path) => (),
-                            Err(e) => {
-                                if let Some(paths) = e.maybe_not_old_enough() {
-                                    eprintln!("{}", CoolDownMessage(paths));
-                                    num_updates_cooling += 1;
-                                } else {
-                                    // Wrap the error to get to the
-                                    // same error type as above
-                                    // (ugh?):
-                                    //
-                                    // pub type GetAndApplyError =
-                                    //     MakeError<OrAnyhowError<GetCheckedError>, AnyhowError>;
-                                    Err(OrAnyhowError::Typed(
-                                        MakeError::Dependency(
-                                            OrAnyhowError::Typed(e),
-                                        ),
-                                    ))?
-                                }
-                            }
-                        }
-                    }
-
-                    // In all cases, move the fetch cursor forward
-                    current_fetched_kernel = current_fetched_kernel
-                        .worker()
-                        .kernel_with_version(patch.to_version());
-
-                    num_updates_fetched_or_checked += 1;
-                }
-            })();
-
-        // No need to check since that has been caught locally in the
-        // loop already
-        // if let Some(paths) = e.maybe_not_old_enough() {
-        //     return with_cooling(paths, current_kernel);
-        // }
-
-        match &e {
-            OrAnyhowError::Typed(MakeError::Dependency(
-                OrAnyhowError::Typed(MakeError::Dependency(
-                    MakeError::BuildAction(GetToFileError::RequestError(
-                        RequestError::NotFound(url),
-                    )),
-                )),
-            )) => {
-                eprintln!("upstream has no patch at {url:?}");
-            }
-            _ => Err(e).context("getting and applying kernel patch")?,
-        }
-
-        // (todo: plurality)
-        println!(
-            "kernel-upgrade: \
-             fetched or checked {num_updates_fetched_or_checked} patch(es), \
-             of which \
-             {num_updates_applied} is/were applied and \
-             {num_updates_cooling} is/are cooling"
-        );
-
-        // Check whether the retrieved version of the kernel is one of
-        // the officially stable ones
-        if opts.check_stable {
-            let stable_kernel_versions =
-                worker.webget_stable_kernel_versions()?;
-            let cur = current_kernel.version();
-            if !stable_kernel_versions
-                .iter()
-                .any(|stable| stable.on_patchlevel() == cur.on_patchlevel())
-            {
-                Err(anyhow!(
-                    "the current kernel version {cur} is not on \
-                     one of the indicated stable version tracks: {}",
-                    DisplayItems(&stable_kernel_versions)
-                ))?
-            }
-        }
-    }
+    let UpdateReturn {
+        current_kernel,
+        current_fetched_kernel,
+        num_updates_fetched_or_checked: _,
+        num_updates_cooling: _,
+        num_updates_applied,
+        cooling_paths,
+    } = update_principle.run(UpdateContext {
+        worker: &worker,
+        mode: opts.mode,
+        check_stable: opts.check_stable,
+        current_kernel,
+    })?;
 
     let n_hw_threads = num_hardware_threads(opts.num_cores);
 

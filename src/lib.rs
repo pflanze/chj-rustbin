@@ -7,6 +7,7 @@ pub mod bag;
 pub mod by_tmp_ref_iterator;
 pub mod checked_mutex;
 pub mod chunks;
+pub mod clap_util;
 pub mod contents;
 pub mod cpu_probe;
 pub mod debian_version;

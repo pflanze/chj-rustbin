@@ -28,11 +28,6 @@ pub enum UpdatePrinciple {
 
 impl_display_for_value_enum!(UpdatePrinciple);
 
-pub struct UpdateContext<'w> {
-    pub worker: &'w KernelWorker,
-    pub current_kernel: Kernel<'w>,
-}
-
 pub struct UpdateReturn<'w> {
     /// Last kernel that was fetched, may be in cooling thus ahead of
     /// `current_kernel`
@@ -66,13 +61,9 @@ impl UpdatePrinciple {
     /// Does nothing in non-retrieval (i.e. root) mode.
     pub fn run<'w>(
         &self,
-        update_context: UpdateContext<'w>,
+        worker: &'w KernelWorker,
+        current_kernel: Kernel<'w>,
     ) -> Result<UpdateReturn<'w>> {
-        let UpdateContext {
-            worker,
-            current_kernel,
-        } = update_context;
-
         let original_current_version = current_kernel.version().clone();
         let mut ret = UpdateReturn::new(current_kernel);
 

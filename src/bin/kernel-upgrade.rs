@@ -17,7 +17,7 @@ use chj_rustbin::{
         get_tar_and_unpack::GetTarAndUnpack,
         kernel_worker::{KernelWorker, KernelWorkerError, KernelWorkerOpts},
         mode::{Mode, ModeAction, RetrieveBuild, RetrieveBuildAction},
-        update::{UpdateContext, UpdatePrinciple, UpdateReturn},
+        update::{UpdatePrinciple, UpdateReturn},
     },
     path::add_ext::AddExt,
     script_tools::ScriptContext,
@@ -470,10 +470,7 @@ fn run(
         num_updates_cooling: _,
         num_updates_applied,
         cooling_paths,
-    } = mode.update_principle.run(UpdateContext {
-        worker: &worker,
-        current_kernel,
-    })?;
+    } = mode.update_principle.run(&worker, current_kernel)?;
 
     let n_hw_threads = num_hardware_threads(opts.num_cores);
 

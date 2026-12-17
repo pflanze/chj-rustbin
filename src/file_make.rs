@@ -156,7 +156,7 @@ where
     TargetPath: AsRef<Path> + TargetInfo,
     Dependencies: IntoPathIterator,
     BuildError: std::error::Error + Send + Sync + 'static,
-    F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
+    F: FnMut(&TargetPath, &Dependencies) -> Result<(), BuildError>,
 {
     /// If true, then if there is an error from `action`, but `target`
     /// does already exist,
@@ -243,7 +243,7 @@ impl FileMake {
         Dependencies: IntoPathIterator,
         DependencyError: std::error::Error + Send + Sync + 'static,
         BuildError: std::error::Error + Send + Sync + 'static,
-        F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
+        F: FnMut(&TargetPath, &Dependencies) -> Result<(), BuildError>,
     {
         let Make {
             use_existing_target_on_error,
@@ -251,13 +251,13 @@ impl FileMake {
             dependency_min_age,
             target,
             dependencies,
-            action,
+            mut action,
         } = make;
 
         let now = SystemTime::now();
 
         let target_ref = target.as_ref();
-        let build = |target_exists: bool, reason: &'static str| {
+        let mut build = |target_exists: bool, reason: &'static str| {
             match self.mode {
                 FileMakeMode::Build => (),
                 FileMakeMode::ReportMissing => {
@@ -377,7 +377,7 @@ impl FileMake {
         Dependencies: IntoPathIterator,
         DependencyError: std::error::Error + Send + Sync + 'static,
         BuildError: std::error::Error + Send + Sync + 'static,
-        F: Fn(&TargetPath, &Dependencies) -> Result<(), BuildError>,
+        F: FnMut(&TargetPath, &Dependencies) -> Result<(), BuildError>,
     {
         self.run(Make {
             use_existing_target_on_error: Default::default(),

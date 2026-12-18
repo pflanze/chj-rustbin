@@ -4,9 +4,10 @@ use std::{
     fmt::{Arguments, Debug},
     fs::{DirEntry, File},
     io::{stderr, Read, StderrLock, Write},
+    ops::{Deref, DerefMut},
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Output, Stdio},
     sync::{Arc, MutexGuard},
 };
 
@@ -19,11 +20,15 @@ use cj_path_util::{
 };
 pub use glob::Pattern;
 use maybe_expand_tilde::{let_path_expand_tilde, MaybeExpandTilde};
+use nix::sys::signal::Signal::SIGPIPE;
 
 use crate::{
     io::unix::{file_with_debug::FileWithDebug, sync_fs::SyncFs},
-    io_utils::copy_file::copy_file,
-    util::into_iterator_with_bottom::IntoIteratorWithBottom,
+    io_utils::{broken_pipe_to_exit::DEFAULT_EXIT_CODE, copy_file::copy_file},
+    util::{
+        display_vec::DisplayItems,
+        into_iterator_with_bottom::IntoIteratorWithBottom,
+    },
     utillib::into_arc_path::IntoArcPath,
 };
 
@@ -615,6 +620,297 @@ impl ScriptContext {
         let target = self.resolve_path(&target);
         copy_file(&source, &target, perms)
     }
+}
+
+/// A command and the acceptable exit codes for which no error is
+/// reported
+#[derive(Debug)]
+pub struct CommandAcceptable {
+    pub command: Command,
+    /// Whether command's stderr has been set
+    /// (`ScriptContext::pipeline` will not redirect it to a log in
+    /// this case). This is necessary due to a shortcoming in
+    /// `Command` not allowint to query the setting.
+    pub stderr_is_set: bool,
+    /// `ScriptContext::pipeline` accepts `DEFAULT_EXIT_CODE` for
+    /// non-terminal commands anyway, no need to specify here. Also, 0
+    /// is always accepted.
+    pub acceptable_exit_codes: Vec<i32>,
+}
+
+impl CommandAcceptable {
+    pub fn new<S: AsRef<OsStr>>(program: S) -> Self {
+        Self {
+            command: Command::new(program),
+            stderr_is_set: false,
+            acceptable_exit_codes: vec![],
+        }
+    }
+
+    pub fn with_current_dir<P: AsRef<Path>>(mut self, path: P) -> Self {
+        self.command.current_dir(path);
+        self
+    }
+
+    /// Overrides the underlying `Command::stderr` method to set
+    /// `self.stderr_is_set` to true
+    pub fn stderr<T: Into<Stdio>>(&mut self, cfg: T) -> &mut Self {
+        self.command.stderr(cfg);
+        self
+    }
+}
+
+impl Deref for CommandAcceptable {
+    type Target = Command;
+
+    fn deref(&self) -> &Self::Target {
+        &self.command
+    }
+}
+
+impl DerefMut for CommandAcceptable {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.command
+    }
+}
+
+// impl From<Command> for CommandAcceptable {
+//     fn from(command: Command) -> Self {
+//         CommandAcceptable {
+//             command,
+//             // XX uh, can't know!
+//             stderr_is_set: false,
+//             acceptable_exit_codes: vec![],
+//         }
+//     }
+// }
+
+/// The result of spawning a CommandAcceptable
+#[derive(Debug)]
+struct ChildAcceptable {
+    /// For displaying errors, as Child does not format with the
+    /// command information
+    pub cmd_str: String,
+    pub child: Child,
+    pub acceptable_exit_codes: Vec<i32>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PipelineError {
+    #[error("{0:#}")]
+    Anyhow(#[from] anyhow::Error),
+    #[error("{}", DisplayItems(.errors))]
+    Status {
+        errors: Vec<String>,
+        outputs: Vec<Output>,
+    },
+}
+
+impl ScriptContext {
+    /// Run a pipe line of commands connected to each other
+    ///
+    /// Run multiple commands with stdout of the first connected to
+    /// stdin of the second, and so on. `input` is used as stdin of
+    /// the first, and `output` as the stdout of the last, if not
+    /// provided. If those are not provided, the settings of the
+    /// command are left as is. Note that the last command's stdout
+    /// setting is *overridden* by the `output` argument if given (and
+    /// the stdout settings of the other commands are overwritten by
+    /// the connection to the next command in the pipeline).
+    ///
+    /// Cwd and stderr are set if self has them set and the command
+    /// doesn't already have a setting for those (for stderr: as per
+    /// `CommandAcceptable::stderr_is_set`).
+    ///
+    /// `commands` must have at least one item.
+    pub fn pipeline(
+        &self,
+        mut input: Option<File>,
+        commands: impl IntoIterator<Item = CommandAcceptable>,
+        mut output: Option<File>,
+    ) -> Result<Vec<Output>, PipelineError> {
+        // For pluses display
+        let pluses = self.pluses();
+        let mut command_strings = Vec::new();
+
+        let mut children: Vec<ChildAcceptable> = Vec::new();
+        let mut previous_out = None;
+        let mut commands = commands.into_iter();
+        let mut outstanding_command = commands.next();
+
+        let res = (|| -> Result<(), PipelineError> {
+            while let Some(CommandAcceptable {
+                mut command,
+                stderr_is_set,
+                acceptable_exit_codes,
+            }) = outstanding_command
+            {
+                outstanding_command = commands.next();
+
+                if pluses.is_some() {
+                    // Should this be done after all redirs are set on
+                    // command? Ah, `{command:?}` doesn't show those
+                    // anyway
+                    let redir_stderr =
+                        if stderr_is_set { " 2>..." } else { "" };
+                    let s = format!("{command:?}{redir_stderr}");
+                    let s = if s.starts_with("cd ") {
+                        format!("({s})")
+                    } else {
+                        s
+                    };
+                    command_strings.push(s);
+                }
+
+                if let Some(inp) = input.take() {
+                    command.stdin(inp);
+                } else if let Some(previous_out) = previous_out.take() {
+                    command.stdin(previous_out);
+                }
+
+                // Carry over context where applicable
+                {
+                    if let Some(cwd) = &self.cwd {
+                        if command.get_current_dir().is_none() {
+                            command.current_dir(cwd);
+                        }
+                    }
+
+                    if let Some(o) = self.output.as_ref() {
+                        let stdout_is_set =
+                            // As per the logic further below
+                            outstanding_command.is_some()
+                            || output.is_some();
+                        if !stdout_is_set {
+                            command.stdout(
+                                o.nonblocking_dup()
+                                    .context("dup of log filehandle")?,
+                            );
+                        }
+                        if !stderr_is_set {
+                            command.stderr(
+                                o.nonblocking_dup()
+                                    .context("dup of log filehandle")?,
+                            );
+                        }
+                    }
+                }
+
+                let cmd_str = format!("{command:?}");
+                let mut child;
+                if outstanding_command.is_some() {
+                    command.stdout(Stdio::piped());
+                    child = command.spawn().with_context(|| {
+                        anyhow!("starting command {command:?}")
+                    })?;
+                    previous_out =
+                        Some(child.stdout.take().expect("requested above"));
+                    children.push(ChildAcceptable {
+                        cmd_str,
+                        child,
+                        acceptable_exit_codes,
+                    });
+                } else {
+                    if let Some(out) = output.take() {
+                        command.stdout(out);
+                    }
+                    child = command.spawn().with_context(|| {
+                        anyhow!("starting command {command:?}")
+                    })?;
+                    children.push(ChildAcceptable {
+                        cmd_str,
+                        child,
+                        acceptable_exit_codes,
+                    });
+                    break;
+                }
+            }
+            Ok(())
+        })();
+
+        if let Some(pluses) = pluses {
+            let unfinished = if res.is_ok() { "" } else { " | ...(error)" };
+            eprintln!("{pluses} {}{unfinished}", command_strings.join(" | "));
+        }
+
+        let mut errors = Vec::new();
+        let mut outputs = Vec::new();
+        for ChildAcceptable {
+            cmd_str,
+            child,
+            acceptable_exit_codes,
+        } in children
+        {
+            // Do not use `wait_with_output()` since it closes stdin
+            // of the process, OK? Ah, `wait()` does the same? Only
+            // relevant for filehandles held by the local process?
+            // XX why would this call ever fail, use expect?
+            let output = child
+                .wait_with_output()
+                .with_context(|| anyhow!("waiting for command {cmd_str}"))?;
+            if !output.status.success() {
+                if let Some(code) = output.status.code() {
+                    if (!(code == DEFAULT_EXIT_CODE))
+                        && !acceptable_exit_codes.contains(&code)
+                    {
+                        errors.push(format!(
+                            "child ({cmd_str}) exited with code {code}"
+                        ));
+                    }
+                } else if let Some(sig) = output.status.signal() {
+                    if sig != SIGPIPE as i32 {
+                        errors.push(format!(
+                            "child ({cmd_str}) exited via signal {sig}"
+                        ));
+                    }
+                }
+            }
+            outputs.push(output);
+        }
+        if errors.is_empty() {
+            Ok(outputs)
+        } else {
+            Err(PipelineError::Status { errors, outputs })
+        }
+    }
+}
+
+pub fn command_acceptable<C, A, AI, I>(
+    program: C,
+    args: A,
+    acceptable_exit_codes: I,
+) -> CommandAcceptable
+where
+    C: AsRef<OsStr>,
+    A: IntoIterator<Item = AI>,
+    AI: AsRef<OsStr>,
+    I: Into<Vec<i32>>,
+{
+    let mut command = Command::new(program);
+    command.args(args);
+    CommandAcceptable {
+        command,
+        stderr_is_set: false,
+        acceptable_exit_codes: acceptable_exit_codes.into(),
+    }
+}
+
+pub fn command0<C, A, AI>(program: C, args: A) -> CommandAcceptable
+where
+    C: AsRef<OsStr>,
+    A: IntoIterator<Item = AI>,
+    AI: AsRef<OsStr>,
+{
+    command_acceptable(program, args, [])
+}
+
+pub fn command01<C, A, AI>(program: C, args: A) -> CommandAcceptable
+where
+    C: AsRef<OsStr>,
+    A: IntoIterator<Item = AI>,
+    AI: AsRef<OsStr>,
+{
+    command_acceptable(program, args, [1])
 }
 
 #[test]

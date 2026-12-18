@@ -14,11 +14,11 @@ use crate::{
     file_make::{FileMake, MakeError},
     gpg::{GpgKeyRef, KeyType},
     kernel_upgrade::{
-        file_kind::{FileKindWithSuffix, FileName, FilePath},
+        file_kind::{FileKindWithSuffix, FileName},
         fm::Fm,
         get_tar_and_unpack::{DownloadKind, GetTarAndUnpack},
         kernel_patch::KernelPatch,
-        kernel_worker::{BuildDirs, FileKindChecked, KernelWorker},
+        kernel_worker::{BuildDirs, KernelWorker},
         mode::Action,
     },
     script_tools::ScriptContext,
@@ -190,7 +190,7 @@ impl<'worker> Kernel<'worker> {
     ) -> Result<PathBuf, MakeError<AnyhowError, AnyhowError>> {
         let linux_path = self.worker.linux_path();
         // Doesn't matter what we say for reboot here
-        self.fm(Action::Install { reboot: false }).make(
+        self.fm(Action::Install).make(
             self.install_stamp_path(),
             [self.build(num_cores)?],
             |target, _dependencies| {
@@ -230,10 +230,6 @@ impl<'worker> GetTarAndUnpack<'worker> for Kernel<'worker> {
 
     fn remote_base_url(&self) -> String {
         self.kernel_directory_url()
-    }
-
-    fn working_directory_path(&self) -> FilePath<FileKindChecked> {
-        self.worker.linux_path()
     }
 
     fn file_name<T: FileKindWithSuffix>(&self) -> FileName<T> {

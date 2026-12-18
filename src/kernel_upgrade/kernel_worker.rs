@@ -61,6 +61,11 @@ def_subdirs! {pub TarsDirs =>
               files_second,
               // Stamp file(s) for key retrieval
               gpg_stamp,
+              // *Generated* patch files between signature-verified
+              // and cooled down tar files (may skip across multiple
+              // minor kernel versions (sublevel)), to be applicable
+              // to the kernel build directory
+              generated_patches,
 }
 
 def_subdirs! {pub IncrPatchesDirs =>
@@ -79,13 +84,13 @@ def_subdirs! {pub IncrPatchesDirs =>
               // Contains one file per each used hash from the sums
               // file, second retrieval for cooldown.
               hashes_second,
-              // Patch versions applied to the linux dir
-              applied_stamp,
 }
 
 // The build dir also dynamically contains a "linux" subdir and
 // "linux.$suffix" as temporary places
 def_subdirs! {pub BuildDirs =>
+              // Patch versions applied to the linux dir
+              applied_stamp,
               // .config files
               configs,
               // Stamp for corresponding kernel being built
@@ -207,6 +212,9 @@ impl KernelWorker {
         })
     }
 
+    pub fn mode(&self) -> &Mode {
+        &self.mode
+    }
     pub fn webget(&self) -> &WebGet {
         &self.webget
     }

@@ -1,18 +1,20 @@
 use std::path::PathBuf;
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use lazy_result::{lazyresult, TryForce};
 
 use crate::{
-    kernel_upgrade::{kernel::Kernel, kernel_worker::KernelWorker, mode::Mode},
+    impl_display_for_value_enum,
+    kernel_upgrade::{kernel::Kernel, kernel_worker::KernelWorker},
     util::display_vec::DisplayItems,
 };
 
 pub mod via_incr_patch;
+pub mod via_tar;
 
 /// How to update the kernel source directory to newer point releases
 /// (sublevel increments of the kernel version)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum UpdatePrinciple {
     /// Via incremental patch file after retrieving the initial
     /// download as `tar.xz`; disadvantage: patch files are only
@@ -24,15 +26,16 @@ pub enum UpdatePrinciple {
     Tar,
 }
 
+impl_display_for_value_enum!(UpdatePrinciple);
+
 pub struct UpdateContext<'w> {
     pub worker: &'w KernelWorker,
-    pub mode: Mode,
-    pub check_stable: bool,
     pub current_kernel: Kernel<'w>,
 }
 
 pub struct UpdateReturn<'w> {
-    /// *Fetched* kernel--XX checked or cooling?
+    /// Last kernel that was fetched, may be in cooling thus ahead of
+    /// `current_kernel`
     pub current_fetched_kernel: Kernel<'w>,
     /// *Unpacked* kernel ready to build
     pub current_kernel: Kernel<'w>,
@@ -67,13 +70,13 @@ impl UpdatePrinciple {
     ) -> Result<UpdateReturn<'w>> {
         let UpdateContext {
             worker,
-            mode,
-            check_stable,
             current_kernel,
         } = update_context;
 
         let original_current_version = current_kernel.version().clone();
         let mut ret = UpdateReturn::new(current_kernel);
+
+        let mode = worker.mode();
 
         if !mode.do_retrieve() {
             return Ok(ret);
@@ -100,11 +103,38 @@ impl UpdatePrinciple {
             }
         };
 
+        // (XX a bit weird to require the Kernel, the place is the
+        // same anyway and the version doesn't matter, thus the worker
+        // is all it really needs, if `make_oldconfig()` is moved to
+        // the worker.)
+        let mut possibly_make_oldconfig =
+            |current_kernel: &Kernel| -> Result<()> {
+                eprintln!("current kernel = {}", current_kernel.version());
+
+                if mode.do_make_oldconfig() {
+                    // There are no cooling errors here as no
+                    // changes are being applied.
+                    current_kernel
+                        .make_oldconfig()
+                        .context("running make oldconfig")?;
+                } else {
+                    eprintln!(
+                        "skipping `make oldconfig` since running in {} mode",
+                        mode
+                    );
+                }
+                Ok(())
+            };
+
         let update = match self {
             UpdatePrinciple::IncrPatch => via_incr_patch::update,
-            UpdatePrinciple::Tar => todo!(),
+            UpdatePrinciple::Tar => via_tar::update,
         };
-        update(mode, &stable_kernel_version_on_track, &mut ret)?;
+        update(
+            &stable_kernel_version_on_track,
+            &mut possibly_make_oldconfig,
+            &mut ret,
+        )?;
         let UpdateReturn {
             current_kernel,
             current_fetched_kernel: _,
@@ -115,17 +145,30 @@ impl UpdatePrinciple {
         } = &ret;
 
         // (todo: plurality)
-        println!(
-            "kernel-upgrade: \
-             fetched or checked {num_updates_fetched_or_checked} patch(es), \
-             of which \
-             {num_updates_applied} is/were applied and \
-             {num_updates_cooling} is/are cooling"
-        );
+        match self {
+            UpdatePrinciple::IncrPatch => println!(
+                "kernel-upgrade: \
+                 fetched or checked {num_updates_fetched_or_checked} patch(es), \
+                 of which \
+                 {num_updates_applied} is/were applied and \
+                 {num_updates_cooling} is/are cooling"
+            ),
+            UpdatePrinciple::Tar => println!(
+                "kernel-upgrade: \
+                 fetched or checked {num_updates_fetched_or_checked} tar file(s), \
+                 of which \
+                 {num_updates_applied} is/were unpacked and \
+                 {num_updates_cooling} is/are cooling"
+            ),
+        }
 
         // Check whether the retrieved version of the kernel is one of
         // the officially stable ones
-        if check_stable {
+        let do_check_stable = mode
+            .opt_retrieve_build()
+            .map(|rb| rb.check_stable)
+            .unwrap_or(false);
+        if do_check_stable {
             let stable = stable_kernel_version_on_track.try_force()?;
             let cur = current_kernel.version();
             if !(stable.on_patchlevel() == cur.on_patchlevel()) {

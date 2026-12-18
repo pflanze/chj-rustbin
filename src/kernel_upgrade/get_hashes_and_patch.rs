@@ -9,8 +9,7 @@ use std::{
     convert::Infallible,
     fs::remove_file,
     io::Write,
-    path::Path,
-    process::{Child, Command, Stdio},
+    path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -36,11 +35,12 @@ use crate::{
         fm::Fm,
         get_tar_and_unpack::DownloadKind,
         kernel::Kernel,
-        kernel_worker::KernelWorker,
+        kernel_worker::{FileKindChecked, KernelWorker},
         mode::Action,
         path_file_hashes::PathFileHashes,
     },
     path::add_ext::AddExt,
+    script_tools::command0,
     scripting::{linux::kernel_version::KernelVersion, sha256sum::Sha256Hash},
     util::{
         anyhow::{AnyhowError, OrAnyhowError},
@@ -58,8 +58,10 @@ pub type GetCheckedError = MakeError<
     OrAnyhowError<MakeError<GetPossiblyCooledHashFileError, AnyhowError>>,
 >;
 
-pub type GetAndApplyError =
-    MakeError<OrAnyhowError<GetCheckedError>, AnyhowError>;
+pub type GetAndApplyError = MakeError<
+    OrAnyhowError<GetCheckedError>,
+    MakeError<Infallible, AnyhowError>,
+>;
 
 pub const LINUX_PATCHING_EXTENSION: &str = "patching";
 
@@ -127,6 +129,95 @@ def_file_kind_with_suffix! {
     "checked hash"
 }
 
+/// Apply a patch-from-to.xz file, either downloaded and verified or
+/// created via diff via tar, to the already-existing kernel build
+/// directory
+///
+/// * `current_version`: the supposedly current version of the sources in `linux_path`
+/// * `to_version`: what the patch updates to
+/// * `via`: the way this patch file was created
+///
+/// Returns the path to the touch file for the kernel change application
+pub fn apply_patch_xz(
+    worker: &KernelWorker,
+    current_version: &KernelVersion,
+    to_version: &KernelVersion,
+    checked_patch_path: FilePath<FileKindPatchXzChecked>,
+    via: &str,
+) -> Result<PathBuf, MakeError<Infallible, AnyhowError>> {
+    let touch_target = worker
+        .build_dirs()
+        .applied_stamp()
+        .append(format!("applied-{}", to_version));
+
+    let linux_path: FilePath<FileKindChecked> = worker.linux_path();
+
+    if current_version < to_version {
+        // Remove old touch file!
+        _ = remove_file(&touch_target);
+    }
+
+    worker.fm(Action::Retrieve).make(
+        touch_target,
+        (linux_path, checked_patch_path),
+        |target, dependencies| -> Result<(), AnyhowError> {
+            let (linux_path, checked_patch_path) = dependencies;
+
+            // Temporarily rename directory while patching to
+            // guarantee atomicity
+            let linux_dir_sync_handle = SyncFsHandle::open(&linux_path)
+                .with_context(|| {
+                    anyhow!("opening synchronizer for {linux_path:?}")
+                })?;
+
+            let patch_file_name = checked_patch_path
+                .file_name()
+                .context("getting file name from path")
+                .map_err(AnyhowError)?;
+
+            let unique = chrono::Utc::now().to_string();
+            let linux_patching_path = (|| {
+                linux_path
+                    .add_ext(LINUX_PATCHING_EXTENSION)?
+                    .add_ext(patch_file_name.as_ref())?
+                    .add_ext(unique)
+            })()
+            .context("building temp path")?;
+
+            rename_with_context(&linux_path, &linux_patching_path)?;
+            linux_dir_sync_handle
+                .sync_fs()
+                .context("synchronizing directory rename")?;
+
+            let ctx = worker.script_context_with_redirects(
+                // Hack since we have 2 versions but the function expects one
+                &format!("{via}:patch:{current_version}"),
+                to_version,
+            )?;
+
+            ctx.pipeline(
+                None,
+                [
+                    command0("xzcat", [&**checked_patch_path]),
+                    command0("patch", ["-p1"])
+                        .with_current_dir(&linux_patching_path),
+                ],
+                None,
+            )
+            .context("applying patch")
+            .map_err(AnyhowError)?;
+
+            linux_dir_sync_handle
+                .sync_fs()
+                .context("synchronizing application of patch files")?;
+            rename_with_context(&linux_patching_path, &linux_path)?;
+
+            worker.script_context().touch(target).map_err(AnyhowError)?;
+            Ok(())
+        },
+    )
+}
+
 /// Get patch hashes and verify the signature on them, as well as the
 /// patch files themselves.
 ///
@@ -151,8 +242,6 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     fn hashes_dir(&self, kind: DownloadKind) -> &Arc<Path>;
 
     fn patches_base_dir(&self) -> &Arc<Path>;
-
-    fn stamps_base_dir(&self) -> &Arc<Path>;
 
     /// Should end in "/"
     fn sums_and_patches_base_url(&self) -> String;
@@ -441,119 +530,25 @@ pub trait GetHashesAndPatch<'worker>: Fm {
     /// Returns the new `Kernel` instead of its path (it's in the old
     /// place)
     fn get_and_apply(&self) -> Result<Kernel<'worker>, GetAndApplyError> {
-        let current_version = self
+        let current_kernel = self
             .worker()
             .get_current_kernel_from_makefile()
             .context("checking kernel version before applying patch")
             .map_err(OrAnyhowError::Anyhow)?;
         let to_version = self.to_version();
-        let target = self
-            .stamps_base_dir()
-            .append(format!("applied-{}", to_version));
-        if current_version.version() < &to_version {
-            // Remove old touch file!
-            _ = remove_file(&target);
-        }
+        let worker = self.worker();
 
-        self.fm(Action::Retrieve).make(
-            target,
-            (
-                self.worker().linux_path(),
-                self.get_checked().map_err(OrAnyhowError::Typed)?,
-            ),
-            |target, dependencies| -> Result<_, AnyhowError> {
-                let (_linux_path, checked_patch_path) = dependencies;
-
-                // Temporarily rename directory while patching to
-                // guarantee atomicity
-                let linux_dir_sync_handle = SyncFsHandle::open(&_linux_path)
-                    .with_context(|| {
-                        anyhow!("opening synchronizer for {_linux_path:?}")
-                    })?;
-                let patch_file_name =
-                    self.file_name::<FileKindPatchXzChecked>();
-                let unique = chrono::Utc::now().to_string();
-                let linux_patching_path = (|| {
-                    _linux_path
-                        .add_ext(LINUX_PATCHING_EXTENSION)?
-                        .add_ext(patch_file_name.as_ref())?
-                        .add_ext(unique)
-                })()
-                .context("building temp path")?;
-
-                rename_with_context(&_linux_path, &linux_patching_path)?;
-                linux_dir_sync_handle
-                    .sync_fs()
-                    .context("synchronizing directory rename")?;
-
-                let mut xzcat: Child = Command::new("xzcat")
-                    .arg(&**checked_patch_path)
-                    .stdout(Stdio::piped())
-                    .spawn()
-                    .context("starting 'xzcat'")?;
-
-                let inp = xzcat.stdout.take().expect("requested above");
-
-                // Hack since we're not actually using ScriptContext
-                // here (change?)
-                let maybe_log = self
-                    .worker()
-                    .script_context_with_redirects(
-                        // Hack since we have 2 versions but the function expects one
-                        &format!("patch-{}", self.from_version()),
-                        &self.to_version(),
-                    )?
-                    .into_owned()
-                    .output;
-
-                let mut patch_cmd = Command::new("patch");
-                patch_cmd
-                    .arg("-p1")
-                    .current_dir(&linux_patching_path)
-                    .stdin(inp);
-                if let Some(log) = &maybe_log {
-                    patch_cmd.stdout(
-                        log.nonblocking_dup()
-                            .context("dup of log filehandle")?,
-                    );
-                    patch_cmd.stderr(
-                        log.nonblocking_dup()
-                            .context("dup of log filehandle")?,
-                    );
-                }
-                let mut patch: Child =
-                    patch_cmd.spawn().context("starting 'patch'")?;
-
-                let mut errors = Vec::new();
-                let xzcat_status = xzcat.wait().context("waiting for xzcat")?;
-                if !xzcat_status.success() {
-                    errors.push(format!("xzcat failed: {xzcat_status}"));
-                }
-                let patch_status = patch.wait().context("waiting for patch")?;
-                if !patch_status.success() {
-                    errors.push(format!("patch failed: {patch_status}"));
-                }
-                if !errors.is_empty() {
-                    Err(anyhow!(
-                        "applying {:?}: {checked_patch_path:?}",
-                        errors.join(", ")
-                    ))?;
-                }
-
-                linux_dir_sync_handle
-                    .sync_fs()
-                    .context("synchronizing application of patch files")?;
-                rename_with_context(&linux_patching_path, &_linux_path)?;
-
-                self.worker()
-                    .script_context()
-                    .touch(target)
-                    .map_err(AnyhowError)
-            },
-        )?;
+        apply_patch_xz(
+            worker,
+            current_kernel.version(),
+            &to_version,
+            self.get_checked().map_err(OrAnyhowError::Typed)?,
+            "via-incr-patch",
+        )
+        .map_err(GetAndApplyError::BuildAction)?;
 
         Ok(Kernel {
-            worker: self.worker(),
+            worker,
             version: to_version,
         })
     }

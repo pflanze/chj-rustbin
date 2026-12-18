@@ -78,10 +78,6 @@ impl<'worker> GetHashesAndPatch<'worker> for KernelPatch<'worker> {
         self.worker().incr_patches_dirs().files()
     }
 
-    fn stamps_base_dir(&self) -> &Arc<Path> {
-        self.worker().incr_patches_dirs().applied_stamp()
-    }
-
     fn from_version(&self) -> &KernelVersion {
         &self.from_version
     }

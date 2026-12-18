@@ -16,7 +16,7 @@ use chj_rustbin::{
         get_hashes_and_patch::LINUX_PATCHING_EXTENSION,
         get_tar_and_unpack::GetTarAndUnpack,
         kernel_worker::{KernelWorker, KernelWorkerError, KernelWorkerOpts},
-        mode::{Action, Mode},
+        mode::{Mode, ModeAction, RetrieveBuild, RetrieveBuildAction},
         update::{UpdateContext, UpdatePrinciple, UpdateReturn},
     },
     path::add_ext::AddExt,
@@ -112,73 +112,100 @@ impl Display for UpgradeNeeded {
     }
 }
 
+#[derive(clap::Subcommand, Debug)]
+enum Command {
+    /// This must be run as non-root user, unless `--allow-root-builds` is given
+    /// which disables this check.
+    Update {
+        /// Allow the root user to retrieve kernel sources and build
+        /// them. Not recommended.
+        #[clap(long)]
+        allow_root_builds: bool,
+
+        /// Exit without error if no public network interface is active
+        #[clap(long)]
+        skip_if_offline: bool,
+
+        /// Omit checking whether the retrieved version of the kernel is one of the
+        /// officially stable ones
+        #[clap(long)]
+        no_check_stable: bool,
+
+        /// Run `make oldconfig` to update the `.config` file for each point update;
+        /// this is recommended to potentially improve the precision of the config
+        /// updates (the default is false, though, as a secure default). This is
+        /// implied by `--build`.
+        #[clap(short, long)]
+        make_oldconfig: bool,
+
+        /// Build the kernel after updating it (default: false)
+        #[clap(short, long)]
+        build: bool,
+
+        /// Write a report consisting of a first line that is one of the strings
+        /// `no-change`, `new-kernel-ready`, `error`, a second line
+        /// `no-reboot-needed` or `need-reboot ` followed by the running and
+        /// ready-to-install version, and then in the latter cases some more
+        /// information (the kernel version and path, or the error message). This is
+        /// in addition to the normal reporting via stdout/stderr (but that might be
+        /// redirected to a log file, hence this option), but the exit code is
+        /// changed to always be 0 when the program manages to finish writing the
+        /// report file.
+        #[clap(long)]
+        report_to: Option<PathBuf>,
+
+        /// If `BASE_DIR/build/` does not contain a `linux` subdir, please
+        /// specify the version of linux that should be downloaded (it is
+        /// signature-checked and unpacked). Once the linux directory
+        /// exists, this argument is ignored. Also, this is just the
+        /// version of the snapshot that is downloaded, `kernel-upgrade`
+        /// will afterwards automatically update the sublevel (of
+        /// `version.patchlevel.sublevel`) to the newest available.
+        initial_linux_version: Option<KernelVersion>,
+
+        /// If `BASE_DIR/build/` does not contain a `linux` subdir and
+        /// hence a kernel is freshly unpacked, copy the file given here
+        /// into it as `.config` file before running `make oldconfig` for
+        /// the first time.
+        initial_config_path: Option<PathBuf>,
+    },
+
+    /// Install an already-built kernel. This must be run as root. It
+    /// does verify that the kernel was actually built, and if it
+    /// isn't, returns an error.
+    Install {
+        /// Reboot the machine if installation was successful
+        #[clap(long)]
+        reboot: bool,
+    },
+}
+
 #[derive(clap::Parser, Debug)]
 #[clap(next_line_help = true)]
-/// Upgrade the Linux kernel on the local system
+/// Upgrade the Linux kernel on the local system (give long-form
+/// --help for full help)
 ///
 /// This fetches / updates a local copy of the kernel sources, builds
 /// them, reports the need for an upgrade, and installs them. It
 /// verifies the cryptographic signatures / signed hashes on all
 /// downloaded files.
 ///
-/// It is meant to be run from two user accounts, in two modes: with
-/// `--build` as a normal user, and then when the need to
-/// install/reboot arises (which can be reported via `--report-to`),
-/// it can be run again as root with the same base directory argument
-/// and the `--install` or `--install-and-reboot` argument.
+/// It is meant to be run from two user accounts, via the two
+/// subcommands: with `update` as a normal user, and then when the
+/// need to install/reboot arises (which can be reported via
+/// `--report-to`), it can be run again as root with the same base
+/// directory argument and the `install` subcommand.
 ///
-/// So far this has been tested on Debian.
+/// So far this has only been tested on Debian, please report issues
+/// on other distros.
 struct Opts {
     /// For development only: fake user id.
     #[clap(long)]
     dev_force_uid: Option<uid_t>,
 
-    /// Omit checking whether the retrieved version of the kernel is one of the
-    /// officially stable ones
-    #[clap(long)]
-    no_check_stable: bool,
-
     /// Exit silently if another instance is running
     #[clap(long)]
     skip_if_locked: bool,
-
-    /// Exit without error if no public network interface is active
-    #[clap(long)]
-    skip_if_offline: bool,
-
-    /// Only apply patches and build the code once the patch has
-    /// reached the given age
-    #[clap(long)]
-    cool_down: Option<FancyDuration<Duration>>,
-
-    /// Run `make oldconfig` to update the `.config` file for each point update;
-    /// this is recommended to potentially improve the precision of the config
-    /// updates (the default is false, though, as a secure default). This is
-    /// implied by `--build`.
-    #[clap(short, long)]
-    make_oldconfig: bool,
-
-    /// Build the kernel after updating it (default: false)
-    #[clap(short, long)]
-    build: bool,
-
-    /// Install an already-built kernel. This must be run as root, and
-    /// conflicts with `--make-oldconfig` and `--build`. It does
-    /// verify that the kernel was actually built, and if it isn't,
-    /// returns an error, as the kernel is supposed to get built as
-    /// non-root user, unless `--allow-root-builds` is given which
-    /// disables this check.
-    #[clap(long)]
-    install: bool,
-
-    /// Does `--install`, then if successful reboots the machine
-    #[clap(long)]
-    install_and_reboot: bool,
-
-    /// Allow the root user to retrieve kernel sources and build
-    /// them. Not recommended.
-    #[clap(long)]
-    allow_root_builds: bool,
 
     /// Number of cores to use (default: try to determine automatically)
     #[clap(short = 'j', long)]
@@ -189,17 +216,10 @@ struct Opts {
     #[clap(long)]
     no_redirect_logs: bool,
 
-    /// Write a report consisting of a first line that is one of the strings
-    /// `no-change`, `new-kernel-ready`, `error`, a second line
-    /// `no-reboot-needed` or `need-reboot ` followed by the running and
-    /// ready-to-install version, and then in the latter cases some more
-    /// information (the kernel version and path, or the error message). This is
-    /// in addition to the normal reporting via stdout/stderr (but that might be
-    /// redirected to a log file, hence this option), but the exit code is
-    /// changed to always be 0 when the program manages to finish writing the
-    /// report file.
+    /// Only apply patches and build the code once the patch has
+    /// reached the given age
     #[clap(long)]
-    report_to: Option<PathBuf>,
+    cool_down: Option<FancyDuration<Duration>>,
 
     /// Path to the base directory optionally containing a "linux"
     /// subdir with the kernel sources. "hashes", "patches", "configs"
@@ -214,36 +234,29 @@ struct Opts {
     /// different patchlevel versions. (Todo: improve)
     base_dir: PathBuf,
 
-    /// If `BASE_DIR/build/` does not contain a `linux` subdir, please
-    /// specify the version of linux that should be downloaded (it is
-    /// signature-checked and unpacked). Once the linux directory
-    /// exists, this argument is ignored. Also, this is just the
-    /// version of the snapshot that is downloaded, `kernel-upgrade`
-    /// will afterwards automatically update the sublevel (of
-    /// `version.patchlevel.sublevel`) to the newest available.
-    initial_linux_version: Option<KernelVersion>,
+    /// How to update the kernel source directory to newer point releases
+    /// (sublevel increments of the kernel version)
+    ///
+    /// `IncrPatch`: via incremental patch file after retrieving the initial
+    /// download as `tar.xz`; disadvantage: patch files are only
+    /// secured via automatic signature.
+    ///
+    /// `Tar`: via retrieval of the full `tar.xz` file also for each point
+    /// release. The disadvantage being that the download is way
+    /// larger.
+    #[clap(value_enum)]
+    update_principle: UpdatePrinciple,
 
-    /// If `BASE_DIR/build/` does not contain a `linux` subdir and
-    /// hence a kernel is freshly unpacked, copy the file given here
-    /// into it as `.config` file before running `make oldconfig` for
-    /// the first time.
-    initial_config_path: Option<PathBuf>,
+    #[clap(subcommand)]
+    command: Command,
 }
 
 struct ProcessedOpts {
-    check_stable: bool,
     skip_if_locked: bool,
-    skip_if_offline: bool,
-    cool_down: Option<Duration>,
     mode: Mode,
     num_cores: Option<NonZeroUsize>,
     redirect_logs: bool,
-    // (Should this only be for <= Mode::Build / "non-root"?)
-    report_to: Option<PathBuf>,
     base_dir: PathBuf,
-    // In some situations always None / unused
-    initial_linux_version: Option<KernelVersion>,
-    initial_config_path: Option<PathBuf>,
 }
 
 impl TryFrom<Opts> for ProcessedOpts {
@@ -252,38 +265,52 @@ impl TryFrom<Opts> for ProcessedOpts {
     fn try_from(value: Opts) -> std::result::Result<Self, Self::Error> {
         let Opts {
             dev_force_uid,
-            no_check_stable,
             skip_if_locked,
-            skip_if_offline,
-            cool_down,
-            make_oldconfig,
-            build,
-            install,
-            install_and_reboot,
-            allow_root_builds,
             num_cores,
             no_redirect_logs,
-            report_to,
             base_dir,
-            initial_linux_version,
-            initial_config_path,
+            command,
+            cool_down,
+            update_principle,
         } = value;
 
-        let wanted_action = if install_and_reboot {
-            Action::Install { reboot: true }
-        } else if install {
-            Action::Install { reboot: false }
-        } else if build {
-            Action::Build
-        } else if make_oldconfig {
-            Action::MakeOldconfig
-        } else {
-            Action::Retrieve
-        };
-
-        let mode = Mode {
-            wanted_action,
-            allow_root_builds,
+        let mode = match command {
+            Command::Update {
+                allow_root_builds,
+                skip_if_offline,
+                no_check_stable,
+                make_oldconfig,
+                build,
+                report_to,
+                initial_linux_version,
+                initial_config_path,
+            } => {
+                let action = if build {
+                    RetrieveBuildAction::Build
+                } else if make_oldconfig {
+                    RetrieveBuildAction::MakeOldconfig
+                } else {
+                    RetrieveBuildAction::Retrieve
+                };
+                Mode {
+                    mode_action: ModeAction::RetrieveBuild(RetrieveBuild {
+                        action,
+                        allow_root_builds,
+                        initial_linux_version,
+                        initial_config_path,
+                        skip_if_offline,
+                        check_stable: !no_check_stable,
+                        report_to,
+                    }),
+                    update_principle,
+                    cool_down: cool_down.map(|d| d.0),
+                }
+            }
+            Command::Install { reboot } => Mode {
+                mode_action: ModeAction::Install { reboot },
+                update_principle,
+                cool_down: cool_down.map(|d| d.0),
+            },
         };
 
         let uid = if let Some(uid) = dev_force_uid {
@@ -293,37 +320,19 @@ impl TryFrom<Opts> for ProcessedOpts {
         };
         mode.check_uid(uid)?;
 
-        let initial_linux_version = if mode.allow_install_only() {
-            if initial_linux_version.is_some() {
-                eprintln!(
-                    "note: initial linux version was provided but is \
-                     unused since running install only"
-                );
-            }
-            None
-        } else {
-            initial_linux_version
-        };
-
         Ok(Self {
-            check_stable: !no_check_stable,
             skip_if_locked,
-            skip_if_offline,
-            cool_down: cool_down.map(|d| d.0),
             mode,
             num_cores,
             redirect_logs: !no_redirect_logs,
-            report_to,
             base_dir,
-            initial_linux_version,
-            initial_config_path,
         })
     }
 }
 
 /// Returns a success report kind and statement
 fn run(
-    opts: &ProcessedOpts,
+    opts: ProcessedOpts,
 ) -> Result<(ReportKind, UpgradeNeeded), KernelWorkerError> {
     let ctx = ScriptContext {
         x: Some(1),
@@ -338,12 +347,13 @@ fn run(
         KernelWorkerOpts {
             skip_if_locked: opts.skip_if_locked,
             refuse_lock_file_creation: !opts.mode.allow_lock_file_creation(),
-            cool_down: opts.cool_down,
+            cool_down: opts.mode.cool_down,
             redirect_logs: opts.redirect_logs,
         },
         ctx,
         opts.mode,
     )?;
+    let mode = worker.mode();
 
     // Prepare return value for finishing when cooling is needed
     let with_cooling =
@@ -375,7 +385,7 @@ fn run(
     let current_kernel = if linux_path.exists() {
         worker.get_current_kernel_from_makefile()?
     } else {
-        let Some(version) = &opts.initial_linux_version else {
+        let report_error = || -> anyhow::Error {
             // Report an error; embed a hint about left-over renamed
             // kernel dirs, if any
             let kernel_dirs = match (|| -> Result<_> {
@@ -399,7 +409,7 @@ fn run(
                     worker.script_context().ls_paths(&dir, Some(&glob))?;
                 Ok(format!("{:#}", ShowList(&paths)))
             })() {
-                Ok(s) => s,
+                Ok(kernel_dirs) => kernel_dirs,
                 Err(e) => {
                     format!("can't display linux paths: {e:#}")
                 }
@@ -413,15 +423,23 @@ fn run(
                      {kernel_dirs}"
                 )
             };
-            Err(anyhow!(
+            anyhow!(
                 "directory {linux_path:?} does not exist, please provide \
                  the `INITIAL_LINUX_VERSION` program argument{note}"
-            ))?
+            )
+        };
+
+        let retrieve_build = match &mode.mode_action {
+            ModeAction::RetrieveBuild(rb) => rb,
+            ModeAction::Install { reboot: _ } => Err(report_error())?,
+        };
+        let Some(version) = &retrieve_build.initial_linux_version else {
+            return Err(report_error())?;
         };
 
         let kernel = worker.kernel_with_version(version.clone());
 
-        let kernel_path = match kernel.get_unpacked() {
+        let kernel_path = match kernel.get_unpacked(worker.linux_path()) {
             Ok(path) => path,
             Err(e) => {
                 if let Some(paths) = e.maybe_not_old_enough() {
@@ -435,7 +453,7 @@ fn run(
                 }
             }
         };
-        if let Some(config_path) = &opts.initial_config_path {
+        if let Some(config_path) = &retrieve_build.initial_config_path {
             let target_path = kernel_path.as_path().append(".config");
             worker
                 .script_context()
@@ -445,9 +463,6 @@ fn run(
         kernel
     };
 
-    // XXX move to Opts
-    let update_principle = UpdatePrinciple::IncrPatch;
-
     let UpdateReturn {
         current_kernel,
         current_fetched_kernel,
@@ -455,10 +470,8 @@ fn run(
         num_updates_cooling: _,
         num_updates_applied,
         cooling_paths,
-    } = update_principle.run(UpdateContext {
+    } = mode.update_principle.run(UpdateContext {
         worker: &worker,
-        mode: opts.mode,
-        check_stable: opts.check_stable,
         current_kernel,
     })?;
 
@@ -467,7 +480,7 @@ fn run(
     // With --allow-root-builds, this is duplicated with .install()
     // further down as that has a dependency on build anyway, but is
     // cosmetic only.
-    if opts.mode.do_build() {
+    if mode.do_build() {
         current_kernel
             .build(n_hw_threads)
             .context("building the kernel")?;
@@ -513,7 +526,7 @@ fn run(
 
     if reboot_needed.is_yes() {
         // Actually *do* need to install and then potentially reboot
-        if opts.mode.do_install() {
+        if mode.do_install() {
             current_kernel
                 .install(n_hw_threads)
                 .context("installing the kernel")?;
@@ -532,7 +545,15 @@ fn main() -> Result<()> {
     // Also checks current uid (a bit hacky):
     let processed_opts = ProcessedOpts::try_from(opts)?;
 
-    if processed_opts.skip_if_offline {
+    let opt_retrieve_build = match &processed_opts.mode.mode_action {
+        ModeAction::RetrieveBuild(rb) => Some(rb),
+        ModeAction::Install { reboot: _ } => None,
+    };
+    let (skip_if_offline, opt_report_to) = opt_retrieve_build
+        .map(|rb| (rb.skip_if_offline, rb.report_to.clone()))
+        .unwrap_or((false, None));
+
+    if skip_if_offline {
         let is_online: bool = external_interfaces()?.summarize();
         if !is_online {
             eprintln!("exiting since there are no active network interfaces");
@@ -540,8 +561,10 @@ fn main() -> Result<()> {
         }
     }
 
-    let reboot_needed = if let Some(report_path) = &processed_opts.report_to {
-        let (report, reboot_needed) = match run(&processed_opts) {
+    let do_reboot_if_needed = processed_opts.mode.do_reboot();
+
+    let reboot_needed = if let Some(report_path) = &opt_report_to {
+        let (report, reboot_needed) = match run(processed_opts) {
             Ok((report_kind, reboot_needed)) => (
                 format!("{report_kind}\n{reboot_needed}\n"),
                 reboot_needed.is_yes(),
@@ -553,14 +576,14 @@ fn main() -> Result<()> {
             .with_context(|| anyhow!("writing report to {report_path:?}"))?;
         reboot_needed
     } else {
-        match run(&processed_opts) {
+        match run(processed_opts) {
             Ok((_report_kinde, reboot_needed)) => reboot_needed.is_yes(),
             Err(KernelWorkerError::Locked) => return Ok(()),
             Err(e) => Err(e)?,
         }
     };
 
-    if reboot_needed && processed_opts.mode.do_reboot() {
+    if reboot_needed && do_reboot_if_needed {
         ScriptContext::default().cmd("reboot", ())?;
     }
     Ok(())

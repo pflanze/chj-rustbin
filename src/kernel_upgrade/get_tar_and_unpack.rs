@@ -102,16 +102,13 @@ pub enum DownloadKind {
     Second,
 }
 
+pub type GetPossiblyCooledSignatureError = MakeError<
+    MakeError<Infallible, GetToFileError>,
+    MakeError<AnyhowError, GetToFileError>,
+>;
+
 pub type GetUnpackedActionError = OrAnyhowError<
-    MakeError<
-        OrAnyhowError<
-            MakeError<
-                MakeError<Infallible, GetToFileError>,
-                MakeError<AnyhowError, GetToFileError>,
-            >,
-        >,
-        AnyhowError,
-    >,
+    MakeError<OrAnyhowError<GetPossiblyCooledSignatureError>, AnyhowError>,
 >;
 
 pub trait GetTarAndUnpack<'worker>: Fm {
@@ -127,9 +124,6 @@ pub trait GetTarAndUnpack<'worker>: Fm {
 
     /// Should end in "/"
     fn remote_base_url(&self) -> String;
-
-    /// The directory where the unpacked source code should live
-    fn working_directory_path(&self) -> FilePath<FileKindChecked>;
 
     fn file_name<T: FileKindWithSuffix>(&self) -> FileName<T>;
 
@@ -173,13 +167,8 @@ pub trait GetTarAndUnpack<'worker>: Fm {
     /// and see if it is the same.
     fn get_possibly_cooled_signature(
         &self,
-    ) -> Result<
-        FilePath<FileKindTarSignature>,
-        MakeError<
-            MakeError<Infallible, GetToFileError>,
-            MakeError<AnyhowError, GetToFileError>,
-        >,
-    > {
+    ) -> Result<FilePath<FileKindTarSignature>, GetPossiblyCooledSignatureError>
+    {
         let dependency = self.get_signature(DownloadKind::Normal)?;
         if let Some(cool_down) = self.worker().cool_down() {
             let min_age = Some(cool_down);
@@ -331,16 +320,18 @@ pub trait GetTarAndUnpack<'worker>: Fm {
         )
     }
 
-    /// Get the path to the unpacked kernel directory,
-    /// downloading/verifying/unpacking a snapshot if missing
+    /// Unpack to the given directory path,
+    /// downloading/verifying/unpacking a snapshot (`tar.xz`) if
+    /// missing
     fn get_unpacked(
         &self,
+        working_directory_path: FilePath<FileKindChecked>,
     ) -> Result<
         FilePath<FileKindChecked>,
         MakeError<Infallible, GetUnpackedActionError>,
     > {
         self.fm(Action::Retrieve).make(
-            self.working_directory_path(),
+            working_directory_path,
             (),
             |target, ()| -> Result<(), GetUnpackedActionError> {
                 let ctx = self.worker().script_context();

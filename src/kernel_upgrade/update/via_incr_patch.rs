@@ -8,7 +8,7 @@ use crate::{
     file_make::{CoolDownMessage, MakeError, MakeErrorInfo},
     kernel_upgrade::{
         get_hashes_and_patch::{GetAndApplyError, GetHashesAndPatch},
-        mode::Mode,
+        kernel::Kernel,
         update::UpdateReturn,
     },
     util::anyhow::OrAnyhowError,
@@ -16,8 +16,8 @@ use crate::{
 use external_webget::RequestError;
 
 pub(super) fn update<'w>(
-    mode: Mode,
     _stable_kernel_version_on_track: &impl TryForce,
+    mut possibly_make_oldconfig: impl FnMut(&Kernel) -> Result<()>,
     ret: &mut UpdateReturn<'w>,
 ) -> Result<()> {
     let Err(e) = (|| -> Result<Infallible, OrAnyhowError<GetAndApplyError>> {
@@ -30,27 +30,13 @@ pub(super) fn update<'w>(
         // only written to until that ends).
         let mut do_apply = true;
         loop {
-            if do_apply {
-                eprintln!("current kernel = {}", ret.current_kernel.version());
-
-                if mode.do_make_oldconfig() {
-                    // There are no cooling errors here as no
-                    // changes are being applied.
-                    ret.current_kernel
-                        .make_oldconfig()
-                        .context("running make oldconfig")?;
-                } else {
-                    eprintln!(
-                        "skipping `make oldconfig` since running in {} mode",
-                        mode
-                    );
-                }
-            }
-
             let patch = ret
                 .current_fetched_kernel
                 .the_patch_to_the_next_point_version();
+
             if do_apply {
+                possibly_make_oldconfig(&ret.current_kernel)?;
+
                 match patch.get_and_apply() {
                     Ok(kernel) => {
                         ret.current_kernel = kernel;

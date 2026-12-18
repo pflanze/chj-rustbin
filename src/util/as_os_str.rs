@@ -8,7 +8,7 @@ pub trait AsOsStr {
     fn as_os_str(&self) -> &OsStr;
 }
 
-impl<T: AsRef<OsStr>> AsOsStr for T {
+impl<T: ?Sized + AsRef<OsStr>> AsOsStr for T {
     fn as_os_str(&self) -> &OsStr {
         self.as_ref()
     }

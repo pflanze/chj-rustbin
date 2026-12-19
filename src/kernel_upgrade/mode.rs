@@ -219,7 +219,7 @@ impl Mode {
                 if uid.is_root() {
                     Ok(())
                 } else {
-                    bail!("--install requires root permissions")
+                    bail!("install requires root permissions")
                 }
             }
         }

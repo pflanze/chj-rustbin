@@ -28,6 +28,8 @@ pub enum UpdatePrinciple {
 
 impl_display_for_value_enum!(UpdatePrinciple);
 
+/// Return-via-mutation value for the update backends (and can be used
+/// by them internally for state-keeping)
 pub struct UpdateReturn<'w> {
     /// Last kernel that was fetched, may be in cooling thus ahead of
     /// `current_kernel`

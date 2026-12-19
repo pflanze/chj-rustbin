@@ -429,13 +429,12 @@ fn run(
             )
         };
 
-        let retrieve_build = match &mode.mode_action {
-            ModeAction::RetrieveBuild(rb) => rb,
-            ModeAction::Install { reboot: _ } => Err(report_error())?,
-        };
-        let Some(version) = &retrieve_build.initial_linux_version else {
-            return Err(report_error())?;
-        };
+        let retrieve_build =
+            mode.opt_retrieve_build().ok_or_else(report_error)?;
+        let version = retrieve_build
+            .initial_linux_version
+            .as_ref()
+            .ok_or_else(report_error)?;
 
         let kernel = worker.kernel_with_version(version.clone());
 
@@ -542,10 +541,7 @@ fn main() -> Result<()> {
     // Also checks current uid (a bit hacky):
     let processed_opts = ProcessedOpts::try_from(opts)?;
 
-    let opt_retrieve_build = match &processed_opts.mode.mode_action {
-        ModeAction::RetrieveBuild(rb) => Some(rb),
-        ModeAction::Install { reboot: _ } => None,
-    };
+    let opt_retrieve_build = processed_opts.mode.opt_retrieve_build();
     let (skip_if_offline, opt_report_to) = opt_retrieve_build
         .map(|rb| (rb.skip_if_offline, rb.report_to.clone()))
         .unwrap_or((false, None));
@@ -560,8 +556,10 @@ fn main() -> Result<()> {
 
     let do_reboot_if_needed = processed_opts.mode.do_reboot();
 
+    let run_result = run(processed_opts);
+
     let reboot_needed = if let Some(report_path) = &opt_report_to {
-        let (report, reboot_needed) = match run(processed_opts) {
+        let (report, reboot_needed) = match run_result {
             Ok((report_kind, reboot_needed)) => (
                 format!("{report_kind}\n{reboot_needed}\n"),
                 reboot_needed.is_yes(),
@@ -573,8 +571,8 @@ fn main() -> Result<()> {
             .with_context(|| anyhow!("writing report to {report_path:?}"))?;
         reboot_needed
     } else {
-        match run(processed_opts) {
-            Ok((_report_kinde, reboot_needed)) => reboot_needed.is_yes(),
+        match run_result {
+            Ok((_report_kind, reboot_needed)) => reboot_needed.is_yes(),
             Err(KernelWorkerError::Locked) => return Ok(()),
             Err(e) => Err(e)?,
         }

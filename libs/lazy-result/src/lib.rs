@@ -15,17 +15,19 @@ pub trait TryForce {
     fn try_force_mut(&mut self) -> Result<&mut Self::Value, Self::Error>;
 }
 
-/// A promise for a value, that upon forcing can produce an error
-///
-/// Does not store error resuls from the thunk in the promise, so that
-/// Result or E do not need to support clone yet errors can still be
-/// propagated. But panics if forced again after an error occurred.
 enum InnerLazyResult<T, E, F: FnOnce() -> Result<T, E>> {
     Thunk(F),
     Poisoned,
     Value(T),
 }
 
+/// A promise for a value, that upon forcing can produce an error
+///
+/// Does not store error resuls from the thunk in the promise, so that
+/// `E` does not need to support clone, yet errors can still be
+/// propagated. But instead, panics if forced again after an error
+/// occurred (this is necessary as `F` is `FnOnce`, and once called
+/// can't be called again).
 pub struct LazyResult<T, E, F: FnOnce() -> Result<T, E>>(
     UnsafeCell<InnerLazyResult<T, E, F>>,
 );

@@ -160,7 +160,7 @@ impl UpdatePrinciple {
             .map(|rb| rb.check_stable)
             .unwrap_or(false);
         if do_check_stable {
-            let stable = stable_kernel_version_on_track.try_force()?;
+            let stable = stable_kernel_version_on_track.force()?;
             let cur = current_kernel.version();
             if !(stable.on_patchlevel() == cur.on_patchlevel()) {
                 Err(anyhow!(

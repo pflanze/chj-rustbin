@@ -1,6 +1,37 @@
 //! Easy lazily constructed values with errors
 
-use std::{cell::UnsafeCell, fmt};
+use std::{
+    cell::UnsafeCell,
+    fmt::{self, Debug, Display},
+};
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ForceError<E> {
+    Eval(E),
+    Poisoned,
+}
+
+impl<E: Display> Display for ForceError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ForceError::Eval(e) => e.fmt(f),
+            ForceError::Poisoned => {
+                f.write_str("lazy instance has previously been poisoned")
+            }
+        }
+    }
+}
+
+impl<E: Debug + std::error::Error + 'static> std::error::Error
+    for ForceError<E>
+{
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ForceError::Eval(e) => Some(e),
+            ForceError::Poisoned => None,
+        }
+    }
+}
 
 pub trait TryForce {
     type Value;
@@ -8,11 +39,37 @@ pub trait TryForce {
 
     /// Only ever returns `Self::Error` once; may panic if called
     /// again after already returning it.
-    fn try_force(&self) -> Result<&Self::Value, Self::Error>;
+    fn try_force(&self) -> Result<&Self::Value, ForceError<Self::Error>>;
 
     /// Only ever returns `Self::Error` once; may panic if called
     /// again after already returning it.
-    fn try_force_mut(&mut self) -> Result<&mut Self::Value, Self::Error>;
+    fn try_force_mut(
+        &mut self,
+    ) -> Result<&mut Self::Value, ForceError<Self::Error>>;
+
+    /// Like `try_force` but returns `Self::Error` and panics when the
+    /// instance is poisoned
+    fn force(&self) -> Result<&Self::Value, Self::Error> {
+        match self.try_force() {
+            Ok(v) => Ok(v),
+            Err(ForceError::Eval(e)) => Err(e),
+            Err(ForceError::Poisoned) => {
+                panic!("lazy instance has previously been poisoned")
+            }
+        }
+    }
+
+    /// Like `try_force_mut` but returns `Self::Error` and panics when
+    /// the instance is poisoned
+    fn force_mut(&mut self) -> Result<&mut Self::Value, Self::Error> {
+        match self.try_force_mut() {
+            Ok(v) => Ok(v),
+            Err(ForceError::Eval(e)) => Err(e),
+            Err(ForceError::Poisoned) => {
+                panic!("lazy instance has previously been poisoned")
+            }
+        }
+    }
 }
 
 enum InnerLazyResult<T, E, F: FnOnce() -> Result<T, E>> {
@@ -25,9 +82,9 @@ enum InnerLazyResult<T, E, F: FnOnce() -> Result<T, E>> {
 ///
 /// Does not store error resuls from the thunk in the promise, so that
 /// `E` does not need to support clone, yet errors can still be
-/// propagated. But instead, panics if forced again after an error
-/// occurred (this is necessary as `F` is `FnOnce`, and once called
-/// can't be called again).
+/// propagated. But after forcing the first time, `F` has been used up
+/// (since it is `FnOnce`), thus a `Poisoned` error or panic is
+/// reported if forced again.
 pub struct LazyResult<T, E, F: FnOnce() -> Result<T, E>>(
     UnsafeCell<InnerLazyResult<T, E, F>>,
 );
@@ -37,21 +94,20 @@ impl<T, E, F: FnOnce() -> Result<T, E>> LazyResult<T, E, F> {
         Self(UnsafeCell::new(InnerLazyResult::Thunk(f)))
     }
 
-    pub fn into_inner(self) -> Result<T, F> {
+    pub fn into_inner(self) -> Result<T, ForceError<F>> {
         match self.0.into_inner() {
             InnerLazyResult::Value(v) => Ok(v),
-            InnerLazyResult::Thunk(f) => Err(f),
-            InnerLazyResult::Poisoned => {
-                panic!("Lazy instance has previously been poisoned")
-            }
+            InnerLazyResult::Thunk(f) => Err(ForceError::Eval(f)),
+            InnerLazyResult::Poisoned => Err(ForceError::Poisoned),
         }
     }
 
     /// Forces evaluation if not already evaluated
-    pub fn into_value(self) -> Result<T, E> {
+    pub fn into_value(self) -> Result<T, ForceError<E>> {
         match self.into_inner() {
             Ok(v) => Ok(v),
-            Err(f) => f(),
+            Err(ForceError::Eval(f)) => f().map_err(ForceError::Eval),
+            Err(ForceError::Poisoned) => Err(ForceError::Poisoned),
         }
     }
 }
@@ -60,7 +116,7 @@ impl<T, E, F: FnOnce() -> Result<T, E>> TryForce for LazyResult<T, E, F> {
     type Value = T;
     type Error = E;
 
-    fn try_force(&self) -> Result<&T, E> {
+    fn try_force(&self) -> Result<&T, ForceError<E>> {
         let rf = unsafe {
             // Safe because access is private, Self is not Sync or
             // Send, it is initialized, and swapped. Drop still runs
@@ -74,7 +130,9 @@ impl<T, E, F: FnOnce() -> Result<T, E>> TryForce for LazyResult<T, E, F> {
                 std::mem::swap(rf, &mut thunk);
                 match thunk {
                     InnerLazyResult::Thunk(t) => {
-                        let mut new = InnerLazyResult::Value(t()?);
+                        let mut new = InnerLazyResult::Value(
+                            t().map_err(ForceError::Eval)?,
+                        );
                         std::mem::swap(rf, &mut new);
                         match rf {
                             InnerLazyResult::Value(v) => Ok(v),
@@ -85,13 +143,11 @@ impl<T, E, F: FnOnce() -> Result<T, E>> TryForce for LazyResult<T, E, F> {
                 }
             }
             InnerLazyResult::Value(v) => Ok(v),
-            InnerLazyResult::Poisoned => {
-                panic!("Lazy instance has previously been poisoned")
-            }
+            InnerLazyResult::Poisoned => Err(ForceError::Poisoned),
         }
     }
 
-    fn try_force_mut(&mut self) -> Result<&mut T, E> {
+    fn try_force_mut(&mut self) -> Result<&mut T, ForceError<E>> {
         let rf = self.0.get_mut();
         match rf {
             InnerLazyResult::Thunk(_) => {
@@ -99,7 +155,9 @@ impl<T, E, F: FnOnce() -> Result<T, E>> TryForce for LazyResult<T, E, F> {
                 std::mem::swap(rf, &mut thunk);
                 match thunk {
                     InnerLazyResult::Thunk(t) => {
-                        let mut new = InnerLazyResult::Value(t()?);
+                        let mut new = InnerLazyResult::Value(
+                            t().map_err(ForceError::Eval)?,
+                        );
                         std::mem::swap(rf, &mut new);
                         match rf {
                             InnerLazyResult::Value(v) => Ok(v),
@@ -110,9 +168,7 @@ impl<T, E, F: FnOnce() -> Result<T, E>> TryForce for LazyResult<T, E, F> {
                 }
             }
             InnerLazyResult::Value(v) => Ok(v),
-            InnerLazyResult::Poisoned => {
-                panic!("Lazy instance has previously been poisoned")
-            }
+            InnerLazyResult::Poisoned => Err(ForceError::Poisoned),
         }
     }
 }
@@ -170,7 +226,7 @@ mod tests {
         //     write.send(l);
         // }
         assert_eq!(counter.get(), 0);
-        let foo = l.try_force()?;
+        let foo = l.force()?;
         assert_eq!(foo.0.get(), 0);
         drop(l);
         assert_eq!(counter.get(), 1);
@@ -200,10 +256,20 @@ macro_rules! lazyresult {
 
 /// Shadow a variable with its forced value
 ///
-/// Dispatches errors via `?`.
+/// Dispatches `ForceError` errors via `?` (does not panic).
 #[macro_export]
-macro_rules! try_force {
+macro_rules! try_forceresult {
     { $var:ident } => {
         let $var = $var.try_force()?;
+    }
+}
+
+/// Shadow a variable with its forced value
+///
+/// Dispatches eval errors via `?`, panics for poisoned errors.
+#[macro_export]
+macro_rules! forceresult {
+    { $var:ident } => {
+        let $var = $var.force()?;
     }
 }

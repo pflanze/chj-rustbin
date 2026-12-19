@@ -4,7 +4,7 @@ use anyhow::{bail, Context, Result};
 use cj_path_util::{
     path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
 };
-use lazy_result::{try_force, TryForce};
+use lazy_result::{forceresult, TryForce};
 
 use crate::{
     file_make::{MakeError, MakeErrorInfo},
@@ -47,7 +47,7 @@ pub(super) fn update<'w>(
 
     let cur = ret.current_kernel.version().clone();
 
-    try_force!(stable_kernel_version_on_track);
+    forceresult!(stable_kernel_version_on_track);
 
     // Check that the new kernel is actually newer (necessary?,
     // incr_patch does that implicitly).

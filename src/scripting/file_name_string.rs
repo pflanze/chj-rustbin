@@ -2,9 +2,9 @@ use std::{ffi::OsStr, str::FromStr, sync::Arc};
 
 use derive_more::{Deref, From};
 
-use crate::mystring::MyString24;
+use crate::mystring::MyString23;
 
-type Str = MyString24;
+type Str = MyString23;
 
 /// Like `OsString` but can only represent file names that are proper
 /// Unicode strings.

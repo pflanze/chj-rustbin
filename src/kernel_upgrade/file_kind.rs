@@ -13,13 +13,13 @@ use derive_more::Deref;
 
 use crate::{
     impl_max_age_none, impl_min_age_none,
-    mystring::MyString24,
+    mystring::MyString23,
     scripting::file_name_string::{
         check_file_name_string, FileNameStringError,
     },
 };
 
-type Str = MyString24;
+type Str = MyString23;
 
 // -----------------------------------------------------------------------------
 // File kinds

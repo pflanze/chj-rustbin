@@ -9,11 +9,11 @@ use anyhow::bail;
 use derive_more::{Deref, From};
 
 use crate::{
-    mystring::MyString24, scripting::file_name_string::FileNameString,
+    mystring::MyString23, scripting::file_name_string::FileNameString,
     utillib::into_arc_path::IntoArcPath,
 };
 
-type Str = MyString24;
+type Str = MyString23;
 
 /// Like `PathBuf` but can only represent paths that are proper
 /// Unicode strings.

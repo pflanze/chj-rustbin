@@ -14,7 +14,7 @@ use cj_path_util::path_util::AppendToPath;
 
 use crate::{
     kernel_upgrade::file_kind::{FileKindWithSuffix, FileName},
-    mystring::MyString24,
+    mystring::MyString23,
     script_tools::ScriptContext,
 };
 
@@ -25,9 +25,9 @@ pub struct KernelVersion {
     pub version: u16,
     pub patchlevel: u16,
     pub sublevel: u16,
-    pub extraversion: Option<MyString24>,
+    pub extraversion: Option<MyString23>,
     /// "+...", e.g. added by Debian, present in `uname -r`
-    pub packageversion: Option<MyString24>,
+    pub packageversion: Option<MyString23>,
 }
 
 impl FromStr for KernelVersion {
@@ -88,7 +88,7 @@ impl Display for KernelVersion {
 }
 
 fn get_field<T: FromStr>(
-    keyvals: &BTreeMap<MyString24, MyString24>,
+    keyvals: &BTreeMap<MyString23, MyString23>,
     field: &str,
 ) -> Result<T>
 where
@@ -102,7 +102,7 @@ where
 }
 
 fn get_field_opt<T: FromStr>(
-    keyvals: &BTreeMap<MyString24, MyString24>,
+    keyvals: &BTreeMap<MyString23, MyString23>,
     field: &str,
 ) -> Result<Option<T>>
 where
@@ -128,12 +128,12 @@ impl KernelVersion {
     ) -> Result<Self> {
         let path = directory.append("Makefile");
         let m = ctx.catfile(path)?;
-        let keyvals: BTreeMap<MyString24, MyString24> = m
+        let keyvals: BTreeMap<MyString23, MyString23> = m
             .lines()
             .map(|line| line.trim())
             .take_while(|line| !line.is_empty())
             .filter(|line| !line.starts_with('#'))
-            .map(|line| -> Result<(MyString24, MyString24)> {
+            .map(|line| -> Result<(MyString23, MyString23)> {
                 let (key, val) = line.split_once('=').ok_or_else(|| {
                     anyhow!("file expected to start with key = val lines")
                 })?;

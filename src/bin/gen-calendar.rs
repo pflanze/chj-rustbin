@@ -1,7 +1,7 @@
 use std::{env::home_dir, path::PathBuf};
 
 use anyhow::{anyhow, Result};
-use chj_rustbin::{gen_calendar::holidays::Holidays, mystring::MyString24};
+use chj_rustbin::{gen_calendar::holidays::Holidays, mystring::MyString23};
 use chrono::{Datelike, NaiveDate, Weekday};
 use cj_path_util::path_util::AppendToPath;
 use clap::Parser;
@@ -25,7 +25,7 @@ fn main() -> Result<()> {
 
     let home = home_dir().ok_or_else(|| anyhow!("cannot get home dir"))?;
 
-    let holidays_paths: &[(PathBuf, &dyn Fn(&str) -> MyString24)] = &[
+    let holidays_paths: &[(PathBuf, &dyn Fn(&str) -> MyString23)] = &[
         // path, conversion
         ((&home).append(".holidays.tsv"), &|s: &str| s.into()),
         ((&home).append(".festivaldays.tsv"), &|s: &str| {

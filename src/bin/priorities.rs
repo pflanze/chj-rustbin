@@ -36,7 +36,7 @@ use chj_rustbin::{
         },
     },
     io_utils::broken_pipe_to_exit::BrokenPipeToExit,
-    mystring::MyString24,
+    mystring::MyString23,
     parse::{
         parse_error::{
             Backing, IntoOwningBacking, ParseContext, ParseError,
@@ -54,7 +54,7 @@ use chj_rustbin::{
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-type Str = MyString24;
+type Str = MyString23;
 
 const MONTH_SECONDS: i64 = 3600 * 24 * 30;
 

@@ -4,7 +4,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use chrono::{Datelike, NaiveDate};
 
 use crate::{
-    mystring::MyString24,
+    mystring::MyString23,
     text::parseutil::find_word,
     util::{display_vec::DebugItems, hashmap::hashmap_union_add},
 };
@@ -48,17 +48,17 @@ fn translate_date(mut s: String) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct Holidays {
     /// to holiday name
-    h: Arc<HashMap<NaiveDate, Vec<MyString24>>>,
+    h: Arc<HashMap<NaiveDate, Vec<MyString23>>>,
 }
 
 impl Holidays {
     pub fn read_file(
         path: &Path,
-        convert: impl Fn(&str) -> MyString24,
+        convert: impl Fn(&str) -> MyString23,
     ) -> Result<Self> {
         let contents = read_to_string(path)?;
 
-        let mut h: HashMap<NaiveDate, Vec<MyString24>> = HashMap::new();
+        let mut h: HashMap<NaiveDate, Vec<MyString23>> = HashMap::new();
 
         for (lineno, line) in contents.split_terminator('\n').enumerate() {
             (|| -> Result<()> {
@@ -140,7 +140,7 @@ impl Holidays {
     }
 
     /// If returning Some, always has items in the slice.
-    pub fn get(&self, day: &NaiveDate) -> Option<&[MyString24]> {
+    pub fn get(&self, day: &NaiveDate) -> Option<&[MyString23]> {
         self.h.get(day).map(|v| v.as_slice())
     }
 }

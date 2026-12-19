@@ -4,9 +4,9 @@ use std::{fmt::Display, str::FromStr};
 
 use anyhow::{anyhow, bail, Context, Result};
 
-use crate::mystring::MyString24;
+use crate::mystring::MyString23;
 
-type Str = MyString24;
+type Str = MyString23;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ReleaseNumber {

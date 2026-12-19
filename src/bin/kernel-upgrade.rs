@@ -1,7 +1,9 @@
 use std::{
     fmt::Display,
+    fs::{remove_dir_all, remove_file},
     num::NonZeroUsize,
     path::{Path, PathBuf},
+    str::FromStr,
     sync::Arc,
     time::Duration,
 };
@@ -16,13 +18,15 @@ use chj_rustbin::{
         get_hashes_and_patch::LINUX_PATCHING_EXTENSION,
         get_tar_and_unpack::GetTarAndUnpack,
         kernel_worker::{KernelWorker, KernelWorkerError, KernelWorkerOpts},
-        mode::{Mode, ModeAction, RetrieveBuild, RetrieveBuildAction},
+        mode::{Install, Mode, ModeAction, RetrieveBuild, RetrieveBuildAction},
         update::{UpdatePrinciple, UpdateReturn},
     },
     path::add_ext::AddExt,
     script_tools::ScriptContext,
     scripting::linux::kernel_version::KernelVersion,
     util::{
+        ask_yn::ask_yn,
+        display_vec::DebugItems,
         network_interface::{external_interfaces, SummarizeAs},
         num_hardware_threads::num_hardware_threads,
     },
@@ -174,7 +178,21 @@ enum Command {
     /// does verify that the kernel was actually built, and if it
     /// isn't, returns an error.
     Install {
-        /// Reboot the machine if installation was successful
+        /// Before installation (so that the boot menu is updated
+        /// correctly), delete files from `/boot` and dirs from
+        /// `/lib/modules/` that have versions on the same patchlevel
+        /// (x.y for x.y.z) track, but have z at least 3 steps lower
+        /// than *the currently running kernel* (not the new kernel to
+        /// be installed). Retains config files. Ask for confirmation
+        /// (use `--autoremove-yes` to avoid the question).
+        #[clap(long)]
+        autoremove: bool,
+
+        /// Like `--autoremove` but do not ask for confirmation.
+        #[clap(long)]
+        autoremove_yes: bool,
+
+        /// If installation was successful, reboot the machine
         #[clap(long)]
         reboot: bool,
     },
@@ -306,8 +324,16 @@ impl TryFrom<Opts> for ProcessedOpts {
                     cool_down: cool_down.map(|d| d.0),
                 }
             }
-            Command::Install { reboot } => Mode {
-                mode_action: ModeAction::Install { reboot },
+            Command::Install {
+                reboot,
+                autoremove,
+                autoremove_yes,
+            } => Mode {
+                mode_action: ModeAction::Install(Install {
+                    reboot,
+                    autoremove,
+                    autoremove_yes,
+                }),
                 update_principle,
                 cool_down: cool_down.map(|d| d.0),
             },
@@ -328,6 +354,91 @@ impl TryFrom<Opts> for ProcessedOpts {
             base_dir,
         })
     }
+}
+
+/// Delete files from `/boot` and dirs from `/lib/modules/` that have
+/// versions on the same patchlevel (x.y for x.y.z) track, but have z
+/// at least 3 steps lower than `running_kernel_version`. Retains
+/// config files. Asks for confirmation if `ask` is true.
+fn autoremove(
+    ctx: &ScriptContext,
+    running_kernel_version: &KernelVersion,
+    ask: bool,
+) -> Result<()> {
+    let tracked_kernel_version = running_kernel_version.on_patchlevel();
+    let version_needs_cleaning = |version: &KernelVersion| -> bool {
+        version.on_patchlevel() == tracked_kernel_version && {
+            if let Some(steps) = running_kernel_version
+                .sublevel
+                .checked_sub(version.sublevel)
+            {
+                steps >= 3
+            } else {
+                false
+            }
+        }
+    };
+
+    let mut delpaths = Vec::new();
+
+    for path in ctx.ls_paths("/boot/".as_ref(), None)? {
+        if let Some(file_name) = path.file_name().and_then(|f| f.to_str()) {
+            if let Some((kind, version)) = file_name.split_once('-') {
+                let deletable = match kind {
+                    "initrd.img" | "vmlinuz" | "System.map" => true,
+                    "config" => false,
+                    other => {
+                        eprintln!(
+                            "file {path:?} has unknown file base {other:?}"
+                        );
+                        false
+                    }
+                };
+                if deletable {
+                    let version = KernelVersion::from_str(version)
+                        .with_context(|| {
+                            anyhow!("parsing version from path {path:?}")
+                        })?;
+                    if version_needs_cleaning(&version) {
+                        delpaths.push((false, path));
+                    }
+                }
+            }
+        }
+    }
+
+    for path in ctx.ls_paths("/lib/modules/".as_ref(), None)? {
+        if let Some(file_name) = path.file_name().and_then(|f| f.to_str()) {
+            let version =
+                KernelVersion::from_str(file_name).with_context(|| {
+                    anyhow!("parsing version from file name of path {path:?}")
+                })?;
+            if version_needs_cleaning(&version) {
+                delpaths.push((true, path));
+            }
+        }
+    }
+
+    if ask && !delpaths.is_empty() {
+        let paths: Vec<_> = delpaths.iter().map(|(_, p)| p).collect();
+        println!(
+            "autoremove found the following stale paths:\n  {:#}",
+            DebugItems(&paths)
+        );
+        if ask_yn("Delete them?")? {
+            for (is_dir, path) in delpaths {
+                if is_dir {
+                    remove_dir_all(&path)
+                        .with_context(|| anyhow!("removing dir {path:?}"))?;
+                } else {
+                    remove_file(&path)
+                        .with_context(|| anyhow!("removing file {path:?}"))?;
+                }
+            }
+        }
+    }
+
+    Ok(())
 }
 
 /// Returns a success report kind and statement
@@ -496,7 +607,7 @@ fn run(
         // (This message has precedence over
         // `UpgradeNeeded::NoButPendingCooldown` (cooling))
         UpgradeNeeded::Upgrade {
-            from: running_kernel_version,
+            from: running_kernel_version.clone(),
             to: current_kernel.version().clone(),
             base_path: current_kernel.worker().base_dir().into_arc_path(),
         }
@@ -515,17 +626,39 @@ fn run(
             );
         } else {
             UpgradeNeeded::No {
-                running_kernel_version,
+                running_kernel_version: running_kernel_version.clone(),
             }
         }
     };
 
     if reboot_needed.is_yes() {
         // Actually *do* need to install and then potentially reboot
-        if mode.do_install() {
+        if let Some(Install {
+            reboot: _,
+            autoremove: ar,
+            autoremove_yes: ar_yes,
+        }) = mode.opt_install()
+        {
+            // This was meant to be running after checking that
+            // installation can go forward, but it's actually only the
+            // `.install()` call further below that detects the
+            // missing build, but then OK, perhaps it's good to be
+            // able to clean up without installing? Well, evil, a
+            // separate action would really be cleaner? But then need
+            // multi-action invocations really, and clap can't do
+            // that.
+            if *ar || *ar_yes {
+                autoremove(
+                    worker.script_context(),
+                    &running_kernel_version,
+                    !*ar_yes,
+                )?;
+            }
+
             current_kernel
                 .install(n_hw_threads)
                 .context("installing the kernel")?;
+
             println!(
                 "kernel-upgrade: kernel {} is installed.",
                 current_kernel.version()

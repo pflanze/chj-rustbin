@@ -60,11 +60,18 @@ pub enum Action {
     Install,
 }
 
+#[derive(Debug, Clone)]
+pub struct Install {
+    pub reboot: bool,
+    pub autoremove: bool,
+    pub autoremove_yes: bool,
+}
+
 /// Retrieval- and build modalities
 #[derive(Debug, Clone)]
 pub enum ModeAction {
     RetrieveBuild(RetrieveBuild),
-    Install { reboot: bool },
+    Install(Install),
 }
 
 /// Retrieval- and build modalities
@@ -92,8 +99,8 @@ impl Display for Mode {
                 } = rb;
                 write!(f, "{action}")
             }
-            ModeAction::Install { reboot } => {
-                let then_reboot = if *reboot { " then reboot" } else { "" };
+            ModeAction::Install(i) => {
+                let then_reboot = if i.reboot { " then reboot" } else { "" };
                 write!(f, "install{then_reboot}")
             }
         }
@@ -104,7 +111,7 @@ impl Mode {
     pub fn opt_retrieve_build(&self) -> Option<&RetrieveBuild> {
         match &self.mode_action {
             ModeAction::RetrieveBuild(rb) => Some(rb),
-            ModeAction::Install { reboot: _ } => None,
+            ModeAction::Install(_) => None,
         }
     }
 
@@ -112,7 +119,7 @@ impl Mode {
         // self.opt_retrieve_build().is_none()
         match &self.mode_action {
             ModeAction::RetrieveBuild(_) => false,
-            ModeAction::Install { reboot: _ } => true,
+            ModeAction::Install(_) => true,
         }
     }
 
@@ -123,7 +130,7 @@ impl Mode {
             // --allow-root-builds must have been given, too, and
             // creating the lock file should be allowed
             ModeAction::RetrieveBuild(_) => true,
-            ModeAction::Install { reboot: _ } => false,
+            ModeAction::Install(_) => false,
         }
     }
 
@@ -131,7 +138,7 @@ impl Mode {
     pub fn do_retrieve(&self) -> bool {
         match &self.mode_action {
             ModeAction::RetrieveBuild(_) => true,
-            ModeAction::Install { reboot: _ } => false,
+            ModeAction::Install(_) => false,
         }
     }
 
@@ -143,7 +150,7 @@ impl Mode {
                 Retrieve => false,
                 MakeOldconfig | Build => true,
             },
-            ModeAction::Install { reboot: _ } => false,
+            ModeAction::Install(_) => false,
         }
     }
 
@@ -155,15 +162,15 @@ impl Mode {
                 Retrieve | MakeOldconfig => false,
                 Build => true,
             },
-            ModeAction::Install { reboot: _ } => false,
+            ModeAction::Install(_) => false,
         }
     }
 
     /// Whether we are asked to install
-    pub fn do_install(&self) -> bool {
+    pub fn opt_install(&self) -> Option<&Install> {
         match &self.mode_action {
-            ModeAction::RetrieveBuild(_) => false,
-            ModeAction::Install { reboot: _ } => true,
+            ModeAction::RetrieveBuild(_) => None,
+            ModeAction::Install(i) => Some(i),
         }
     }
 
@@ -171,7 +178,7 @@ impl Mode {
     pub fn do_reboot(&self) -> bool {
         match &self.mode_action {
             ModeAction::RetrieveBuild(_) => false,
-            ModeAction::Install { reboot } => *reboot,
+            ModeAction::Install(i) => i.reboot,
         }
     }
 
@@ -215,7 +222,7 @@ impl Mode {
                     Ok(())
                 }
             }
-            ModeAction::Install { reboot: _ } => {
+            ModeAction::Install(_) => {
                 if uid.is_root() {
                     Ok(())
                 } else {

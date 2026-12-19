@@ -15,12 +15,17 @@ where
     <&'s Seq as IntoIterator>::Item: Display,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (separator, end_of_output) = if f.alternate() {
+            ("\n  ", "")
+        } else {
+            (", ", "")
+        };
         let mut first = true;
         for item in self.0.into_iter() {
-            write!(f, "{}{item}", if first { "" } else { ", " })?;
+            write!(f, "{}{item}", if first { "" } else { separator })?;
             first = false;
         }
-        Ok(())
+        f.write_str(end_of_output)
     }
 }
 
@@ -35,11 +40,16 @@ where
     <&'s Seq as IntoIterator>::Item: Debug,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (separator, end_of_output) = if f.alternate() {
+            ("\n  ", "")
+        } else {
+            (", ", "")
+        };
         let mut first = true;
         for item in self.0.into_iter() {
-            write!(f, "{}{item:?}", if first { "" } else { ", " })?;
+            write!(f, "{}{item:?}", if first { "" } else { separator })?;
             first = false;
         }
-        Ok(())
+        f.write_str(end_of_output)
     }
 }

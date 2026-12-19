@@ -4,7 +4,6 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env::VarError;
 use std::ffi::{CStr, CString, OsStr, OsString};
-use std::fs::OpenOptions;
 use std::io::{stderr, BufRead, BufReader, Write};
 use std::os::unix::io::{FromRawFd, RawFd};
 use std::os::unix::prelude::OsStrExt;
@@ -14,6 +13,7 @@ use std::{env, writeln};
 use anyhow::{anyhow, bail, Context, Result};
 use bstr_parse::{BStrParse, FromBStr, ParseIntError};
 use chj_rustbin::path_from::{MoreFrom, MoreTryFrom};
+use chj_rustbin::util::ask_yn::ask_yn;
 use chj_rustbin::whichgit::git_working_dir;
 use libc::_exit;
 use nix::errno::Errno;
@@ -218,26 +218,6 @@ fn run_session_proc(
     proc: impl FnOnce() -> Result<i32>,
 ) -> Result<Status> {
     waitpid_until_gone(fork_session_proc(program_name, proc)?)
-}
-
-fn ask_yn(question: &str) -> Result<bool> {
-    let mut opts = OpenOptions::new();
-    opts.read(true).write(true).create(false);
-    let opn = || opts.open("/dev/tty");
-    let mut inp = BufReader::new(opn()?);
-    let mut outp = opn()?;
-    for n in (1..5).rev() {
-        write!(outp, "{} (y/n) ", question)?;
-        let mut ans = String::new();
-        inp.read_line(&mut ans)?;
-        if ans.len() > 1 && ans.starts_with("y") {
-            return Ok(true);
-        } else if ans.len() > 1 && ans.starts_with("n") {
-            return Ok(false);
-        }
-        writeln!(outp, "Please answer with y or n, {} tries left", n)?;
-    }
-    bail!("Could not get an answer to the question {:?}", question)
 }
 
 #[derive(Error, Debug)]

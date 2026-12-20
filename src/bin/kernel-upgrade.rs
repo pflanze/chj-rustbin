@@ -657,13 +657,14 @@ fn run(
         }
     };
 
-    if upgrade_needed.is_yes() {
-        // Actually *do* need to install and then potentially reboot
-        if let Some(Install {
-            reboot: _,
-            autoremove: ar,
-            autoremove_yes: ar_yes,
-        }) = mode.opt_install()
+    if let Some(Install {
+        reboot: _,
+        autoremove: ar,
+        autoremove_yes: ar_yes,
+    }) = mode.opt_install()
+    {
+        // Regardless of kernel versions are indicating an upgrade is
+        // needed, OK? Really wants its own subcommand?
         {
             // This was meant to be running after checking that
             // installation can go forward, but it's actually only the
@@ -680,6 +681,10 @@ fn run(
                     !*ar_yes,
                 )?;
             }
+        }
+
+        if upgrade_needed.is_yes() {
+            // Actually *do* need to install and then potentially reboot
 
             current_kernel
                 .install(n_hw_threads)

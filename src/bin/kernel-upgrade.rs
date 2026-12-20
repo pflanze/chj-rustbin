@@ -629,7 +629,7 @@ fn run(
         ReportKind::NewKernelReady
     };
 
-    let reboot_needed = if current_kernel.version() > &running_kernel_version {
+    let upgrade_needed = if current_kernel.version() > &running_kernel_version {
         // (This message has precedence over
         // `UpgradeNeeded::NoButPendingCooldown` (cooling))
         UpgradeNeeded::Upgrade {
@@ -657,7 +657,7 @@ fn run(
         }
     };
 
-    if reboot_needed.is_yes() {
+    if upgrade_needed.is_yes() {
         // Actually *do* need to install and then potentially reboot
         if let Some(Install {
             reboot: _,
@@ -692,7 +692,7 @@ fn run(
         }
     }
 
-    Ok((change, reboot_needed))
+    Ok((change, upgrade_needed))
 }
 
 fn main() -> Result<()> {

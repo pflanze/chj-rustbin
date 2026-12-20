@@ -35,6 +35,7 @@ use chj_rustbin::{
 use fancy_duration::FancyDuration;
 use glob::Pattern;
 use libc::uid_t;
+use log::{debug, info};
 use nix::unistd::{getuid, Uid};
 
 enum ReportKind {
@@ -217,6 +218,15 @@ enum Command {
 /// So far this has only been tested on Debian, please report issues
 /// on other distros.
 struct Opts {
+    /// Say some more things about what's being done, in addition to
+    /// the file making actions.
+    #[clap(short, long)]
+    verbose: bool,
+
+    /// Say yet more things than --verbose (for debugging)
+    #[clap(short, long)]
+    debug: bool,
+
     /// For development only: fake user id.
     #[clap(long)]
     dev_force_uid: Option<uid_t>,
@@ -270,6 +280,8 @@ struct Opts {
 }
 
 struct ProcessedOpts {
+    verbose: bool,
+    debug: bool,
     skip_if_locked: bool,
     mode: Mode,
     num_cores: Option<NonZeroUsize>,
@@ -282,6 +294,8 @@ impl TryFrom<Opts> for ProcessedOpts {
 
     fn try_from(value: Opts) -> std::result::Result<Self, Self::Error> {
         let Opts {
+            verbose,
+            debug,
             dev_force_uid,
             skip_if_locked,
             num_cores,
@@ -347,6 +361,8 @@ impl TryFrom<Opts> for ProcessedOpts {
         mode.check_uid(uid)?;
 
         Ok(Self {
+            verbose,
+            debug,
             skip_if_locked,
             mode,
             num_cores,
@@ -365,9 +381,11 @@ fn autoremove(
     running_kernel_version: &KernelVersion,
     ask: bool,
 ) -> Result<()> {
+    info!("autoremove(running_kernel_version: {running_kernel_version})");
     let tracked_kernel_version = running_kernel_version.on_patchlevel();
+
     let version_needs_cleaning = |version: &KernelVersion| -> bool {
-        version.on_patchlevel() == tracked_kernel_version && {
+        let res = version.on_patchlevel() == tracked_kernel_version && {
             if let Some(steps) = running_kernel_version
                 .sublevel
                 .checked_sub(version.sublevel)
@@ -376,7 +394,9 @@ fn autoremove(
             } else {
                 false
             }
-        }
+        };
+        debug!("version {version} needs cleaning: {res}");
+        res
     };
 
     let mut delpaths = Vec::new();
@@ -573,6 +593,11 @@ fn run(
         kernel
     };
 
+    debug!(
+        "running_kernel_version={running_kernel_version}, current_kernel={}",
+        current_kernel.version()
+    );
+
     let UpdateReturn {
         current_kernel,
         current_fetched_kernel,
@@ -588,6 +613,7 @@ fn run(
     // further down as that has a dependency on build anyway, but is
     // cosmetic only.
     if mode.do_build() {
+        debug!("running the build");
         current_kernel
             .build(n_hw_threads)
             .context("building the kernel")?;
@@ -673,6 +699,15 @@ fn main() -> Result<()> {
     let opts: Opts = Opts::parse();
     // Also checks current uid (a bit hacky):
     let processed_opts = ProcessedOpts::try_from(opts)?;
+
+    if processed_opts.verbose {
+        std::env::set_var("RUST_LOG", "info");
+    }
+    if processed_opts.debug {
+        std::env::set_var("RUST_LOG", "trace");
+    }
+    env_logger::init();
+    debug!("debugging is enabled");
 
     let opt_retrieve_build = processed_opts.mode.opt_retrieve_build();
     let (skip_if_offline, opt_report_to) = opt_retrieve_build

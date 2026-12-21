@@ -12,11 +12,17 @@ will certainly be of better quality; replacements for the original
 scripts (like `e`, `duu`) have left their originals unmaintained. But
 most programs here are completely new.
 
-I might move some of the programs to their own crates and publish them
-on crates.io if interested.
-
 Also included is a number of crates (some published on crates.io) that
 I started to support those programs.
+
+(I'm planning to move some of the programs to their own crates, so
+that they can be published as individual programs on crates.io, and to
+make it easier to see what other files each program makes use of and
+to minimize the number of files dependencies. That will need the
+creation of more library crates, too; I'm holding off since it's
+easier to develop and change modules while in the same crate and I
+haven't found good programs yet to make it easier (`cargo modules`
+helps a little bit).)
 
 I don't use LLM agents in this Git repository--all code is written
 manually (or every line studied if provided by someone else), even if
@@ -27,12 +33,13 @@ promise to update this statement if or when that changes.
 ## Install
 
 Everything builds using `cargo` just fine. But there is also a
-[`Makefile`](Makefile) to run the integration tests (`make test`),
-test under Miri (`make miri`), and build statically on Debian (`make
-all-musl`, but see below). I install the programs under
+[`Makefile`](Makefile) to run unit *and integration* tests (`make
+test`), test under Miri (`make miri`), and build statically on Debian
+(`make all-musl`, but see below). I install the programs under
 `/usr/local/bin` and they need some symlinks, `make install` or `make
-install-musl` does that (but `make`, or `make all-musl`, respectively,
-has to be run explicitly first).
+install-musl` does that, needing root (but `make`, or `make all-musl`,
+respectively, has to be run explicitly first--this is to enable
+compilation as non-root user).
 
 ### Static builds via musl
 

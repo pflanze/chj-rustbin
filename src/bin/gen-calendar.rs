@@ -2,7 +2,7 @@ use std::{env::home_dir, path::PathBuf};
 
 use anyhow::{anyhow, Result};
 use chj_rustbin::{gen_calendar::holidays::Holidays, mystring::MyString23};
-use chrono::{Datelike, NaiveDate, Weekday};
+use chrono::{Datelike, Local, NaiveDate, Weekday};
 use cj_path_util::path_util::AppendToPath;
 use clap::Parser;
 use itertools::Itertools;
@@ -13,11 +13,12 @@ pub const DAYS_SHORT: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 #[clap(next_line_help = true)]
 #[clap(name = "intersection from chj-rustbin")]
 struct Args {
-    /// The first day to print
-    start: NaiveDate,
     /// How many days to print
     #[clap(default_value = "61")]
     num_days: usize,
+
+    /// The first day to print (default: today)
+    start: Option<NaiveDate>,
 }
 
 fn main() -> Result<()> {
@@ -46,7 +47,7 @@ fn main() -> Result<()> {
 
     let hr = "========================================================================";
 
-    let mut t = start;
+    let mut t = start.unwrap_or_else(|| Local::now().date_naive());
 
     for _ in 1..num_days {
         let wday = t.weekday();

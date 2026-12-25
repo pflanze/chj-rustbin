@@ -7,7 +7,6 @@ use std::{
     ops::BitXor,
     os::unix::prelude::OsStrExt,
     path::{Path, PathBuf},
-    rc::Rc,
     str::FromStr,
     sync::{Arc, Mutex},
     time::SystemTime,
@@ -1296,7 +1295,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 fn main() -> Result<()> {
     cpu_probe::init()?;
 
-    let opt = Rc::new(Opt::parse());
+    let opt = Arc::new(Opt::parse());
 
     // To avoid ambiguity when the same path is given for both path
     // collection modes:
@@ -1313,7 +1312,7 @@ fn main() -> Result<()> {
     env_logger::init();
 
     let orig_cmds = parse_processing_commands(&opt.processing_commands)?;
-    let cmds = Rc::new(if opt.no_optimize {
+    let cmds = Arc::new(if opt.no_optimize {
         orig_cmds
     } else {
         let cmds = optimize_processing_commands(&orig_cmds);
@@ -1458,7 +1457,7 @@ fn cont_get_items_from_dirs_via<'region, P>(
     cont_vals: ContVals<'region>,
     get_items: &GetItems<InlineLst>,
     basepaths: &Vec<PathBuf>,
-    convert_path: &impl Fn(&Path) -> Result<P>,
+    convert_path: impl Fn(&Path) -> Result<P> + Sync + Send,
     get_kind: GetKind,
 ) -> Result<()>
 where
@@ -1479,17 +1478,29 @@ where
     {
         probe!("get items");
 
-        for basepath in basepaths {
-            let basepath = convert_path(basepath)?;
+        let bags: Vec<_> = basepaths
+            .into_par_iter()
+            .map(|basepath| {
+                let basepath = convert_path(basepath)?;
+                Ok((
+                    basepath,
+                    match get_kind {
+                        GetKind::Ls => get_items.ls(
+                            basepath,
+                            opt.include_top,
+                            shared_regions,
+                        ),
+                        GetKind::Find => get_items.find(
+                            basepath,
+                            opt.include_top,
+                            shared_regions,
+                        ),
+                    }?,
+                ))
+            })
+            .collect::<Result<_>>()?;
+        for (basepath, (pths, errs)) in bags {
             basepath_to_omit = Some(basepath);
-            let (pths, errs) = match get_kind {
-                GetKind::Ls => {
-                    get_items.ls(basepath, opt.include_top, shared_regions)
-                }
-                GetKind::Find => {
-                    get_items.find(basepath, opt.include_top, shared_regions)
-                }
-            }?;
             paths.push_bag(pths);
             errors.push_bag(errs);
         }
@@ -1508,8 +1519,8 @@ where
 }
 
 struct ContVals<'region> {
-    opt: Rc<Opt>,
-    cmds: Rc<Vec<ProcessingCommand>>,
+    opt: Arc<Opt>,
+    cmds: Arc<Vec<ProcessingCommand>>,
     now: SystemTime,
     output_record_separator: u8,
     use_color: bool,

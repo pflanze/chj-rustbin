@@ -30,7 +30,7 @@ use nix::unistd::{
     close, dup2, execvp, fork, getpid, getuid, pipe, read, setsid, write,
     ForkResult,
 };
-use nix::NixPath;
+#[allow(unused)] /* needed for older compilers */ use nix::NixPath;
 use regex::Regex;
 use thiserror::Error;
 
@@ -290,7 +290,10 @@ fn backtick<
         close(streamw)?;
 
         execvp(&cmd[0], cmd)?;
-        unsafe { _exit(123) }; // never reached, to satisfy type system
+        #[allow(unreachable_code)]
+        unsafe {
+            _exit(123)
+        }; // never reached, to satisfy type system
     }
 }
 
@@ -408,6 +411,7 @@ fn run_cmd_with_log(
         close(streamw)?;
 
         execvp(&cmd[0], cmd)?;
+        #[allow(unreachable_code)]
         Ok(0) // in child, never reached, just to satisfy type system
     }
 }

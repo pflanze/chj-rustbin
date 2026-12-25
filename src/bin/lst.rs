@@ -7,6 +7,7 @@ use std::{
     ops::BitXor,
     os::unix::prelude::OsStrExt,
     path::{Path, PathBuf},
+    rc::Rc,
     str::FromStr,
     sync::{Arc, Mutex},
     time::SystemTime,
@@ -157,24 +158,25 @@ struct Opt {
     debug: bool,
 
     /// Get the path listing internally instead of reading it from
-    /// stdin: list the file names in the given directory (1 level
+    /// stdin: list the file names in the given directories (1 level
     /// deep)
     #[clap(long)]
-    ls: Option<PathBuf>,
+    ls: Vec<PathBuf>,
 
     /// Get the path listing internally instead of reading it from
-    /// stdin: list the file tree in the given directory (all depths)
+    /// stdin: list the file tree in the given directories (all depths)
     #[clap(long)]
-    find: Option<PathBuf>,
+    find: Vec<PathBuf>,
 
     /// When using `--find` or `--ls`, include the given directory itself
     /// as an item (by default, only include the items found inside the dir)
     #[clap(long)]
     include_top: bool,
 
-    /// When using `--find` or `--ls`, include the base path when printing
-    /// the paths to individual items (by default, only print the relative path
-    /// below the base path)
+    /// When using `--find` or `--ls`, include the base path when
+    /// printing the paths to individual items, otherwise only print
+    /// the relative path below the base path (default: on if multiple
+    /// base directories are provided, off otherwise)
     #[clap(short, long)]
     fullpath: bool,
 
@@ -1294,10 +1296,12 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 fn main() -> Result<()> {
     cpu_probe::init()?;
 
-    let opt = Opt::parse();
+    let opt = Rc::new(Opt::parse());
 
-    if opt.ls.is_some() && opt.find.is_some() {
-        bail!("please only give one of the --ls-dir or --find-dir options")
+    // To avoid ambiguity when the same path is given for both path
+    // collection modes:
+    if !opt.ls.is_empty() && !opt.find.is_empty() {
+        bail!("please only give one of the --ls or --find options")
     }
 
     if opt.verbose {
@@ -1309,13 +1313,13 @@ fn main() -> Result<()> {
     env_logger::init();
 
     let orig_cmds = parse_processing_commands(&opt.processing_commands)?;
-    let cmds = if opt.no_optimize {
+    let cmds = Rc::new(if opt.no_optimize {
         orig_cmds
     } else {
         let cmds = optimize_processing_commands(&orig_cmds);
         info!("original:\n{orig_cmds:?}\noptimized:\n{cmds:?}");
         cmds
-    };
+    });
 
     let input_record_separator = if opt.z { 0 } else { b'\n' };
     let output_record_separator = if opt.zo { 0 } else { b'\n' };
@@ -1369,67 +1373,63 @@ fn main() -> Result<()> {
     // continuation in either of the supported path implementations
 
     macro_rules! cont_values {
-        {
-            omit_this_base_path: $omit_this_base_path:expr
-        } => {
-            MainContVals {
-                opt,
-                cmds,
+        () => {
+            ContVals {
+                opt: opt.clone(),
+                cmds: cmds.clone(),
                 now,
                 output_record_separator,
                 use_color,
                 shared_regions: &shared_regions,
-                omit_this_base_path: $omit_this_base_path
             }
-        }
+        };
     }
 
-    let path_in_region = |basepath: &Path| {
+    let path_in_region = |basepath: &Path| -> Result<_> {
         let mut region = shared_regions.get_region();
-        region.allocate_path(basepath)
+        Ok(region.allocate_path(basepath))
     };
 
-    let path_segmented = |basepath: &Path| {
+    let path_segmented = |basepath: &Path| -> Result<_> {
         let mut region = shared_regions.get_region();
         SegmentedPath::new_from_path(&basepath, &mut region)
             .ok_or_else(|| anyhow!("path {basepath:?} is not valid"))
     };
 
-    if let Some(ref basepath) = opt.ls {
-        let basepath = path_segmented(basepath)?;
-        let res = {
-            probe!("get items");
-
-            get_items.ls(basepath, opt.include_top, &shared_regions)?
-        };
-
-        let omit_this_base_path =
-            if opt.fullpath { None } else { Some(basepath) };
-        main_cont(cont_values!(omit_this_base_path: omit_this_base_path), res)
-    } else if let Some(ref basepath) = opt.find {
+    if !opt.ls.is_empty() {
         if opt.dev_old_path {
-            let basepath = path_in_region(basepath);
-            let res = {
-                probe!("get items");
-                get_items.find(basepath, opt.include_top, &shared_regions)?
-            };
-            let omit_this_base_path =
-                if opt.fullpath { None } else { Some(basepath) };
-            main_cont(
-                cont_values!(omit_this_base_path: omit_this_base_path),
-                res,
+            cont_get_items_from_dirs_via(
+                cont_values!(),
+                &get_items,
+                &opt.ls,
+                &path_in_region,
+                GetKind::Ls,
             )
         } else {
-            let basepath = path_segmented(basepath)?;
-            let res = {
-                probe!("get items");
-                get_items.find(basepath, opt.include_top, &shared_regions)?
-            };
-            let omit_this_base_path =
-                if opt.fullpath { None } else { Some(basepath) };
-            main_cont(
-                cont_values!(omit_this_base_path: omit_this_base_path),
-                res,
+            cont_get_items_from_dirs_via(
+                cont_values!(),
+                &get_items,
+                &opt.ls,
+                &path_segmented,
+                GetKind::Ls,
+            )
+        }
+    } else if !opt.find.is_empty() {
+        if opt.dev_old_path {
+            cont_get_items_from_dirs_via(
+                cont_values!(),
+                &get_items,
+                &opt.find,
+                &path_in_region,
+                GetKind::Find,
+            )
+        } else {
+            cont_get_items_from_dirs_via(
+                cont_values!(),
+                &get_items,
+                &opt.find,
+                &path_segmented,
+                GetKind::Find,
             )
         }
     } else {
@@ -1445,21 +1445,75 @@ fn main() -> Result<()> {
                 input_record_separator,
             )
         };
-        main_cont(cont_values!(omit_this_base_path: None), res)
+        main_cont(cont_values!(), None, res)
     }
 }
 
-struct MainContVals<
-    'region,
+enum GetKind {
+    Ls,
+    Find,
+}
+
+fn cont_get_items_from_dirs_via<'region, P>(
+    cont_vals: ContVals<'region>,
+    get_items: &GetItems<InlineLst>,
+    basepaths: &Vec<PathBuf>,
+    convert_path: &impl Fn(&Path) -> Result<P>,
+    get_kind: GetKind,
+) -> Result<()>
+where
     P: PossiblySegmentedPath<'region, InlineLst> + Copy + Sync + Send + 'region,
-> {
-    opt: Opt,
-    cmds: Vec<ProcessingCommand>,
+{
+    let ContVals {
+        opt,
+        cmds: _,
+        now: _,
+        output_record_separator: _,
+        use_color: _,
+        shared_regions,
+    } = &cont_vals;
+
+    let mut basepath_to_omit = None;
+    let mut paths = Bag::Empty;
+    let mut errors = Bag::Empty;
+    {
+        probe!("get items");
+
+        for basepath in basepaths {
+            let basepath = convert_path(basepath)?;
+            basepath_to_omit = Some(basepath);
+            let (pths, errs) = match get_kind {
+                GetKind::Ls => {
+                    get_items.ls(basepath, opt.include_top, shared_regions)
+                }
+                GetKind::Find => {
+                    get_items.find(basepath, opt.include_top, shared_regions)
+                }
+            }?;
+            paths.push_bag(pths);
+            errors.push_bag(errs);
+        }
+    }
+    let omit_this_base_path = if opt.fullpath {
+        None
+    } else {
+        if opt.ls.len() == 1 {
+            basepath_to_omit
+        } else {
+            // show full paths to avoid ambiguity
+            None
+        }
+    };
+    main_cont(cont_vals, omit_this_base_path, (paths, errors))
+}
+
+struct ContVals<'region> {
+    opt: Rc<Opt>,
+    cmds: Rc<Vec<ProcessingCommand>>,
     now: SystemTime,
     output_record_separator: u8,
     use_color: bool,
     shared_regions: &'region SharedRegions,
-    omit_this_base_path: Option<P>,
 }
 
 /// Flattened Item for more performant sorting, and with additional
@@ -1535,15 +1589,15 @@ fn t_sizeof_mini_item() {
 }
 
 fn main_cont<'region, P>(
-    MainContVals {
+    ContVals {
         opt,
         cmds,
         now,
         output_record_separator,
         use_color,
         shared_regions,
-        omit_this_base_path,
-    }: MainContVals<'region, P>,
+    }: ContVals<'region>,
+    omit_this_base_path: Option<P>,
     (items_bag, errors): (Bag<Item<'region, P, InlineLst>>, Bag<anyhow::Error>),
 ) -> Result<()>
 where

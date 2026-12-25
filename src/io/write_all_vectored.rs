@@ -130,7 +130,7 @@ fn write_all_vectored_miri(
 // Why does it even need it ??
 pub fn write_all_vectored(
     ioslices: &mut [IoSlice],
-    tot_size: usize,
+    #[allow(unused)] tot_size: usize,
     outp: impl Write,
 ) -> std::io::Result<usize> {
     #[cfg(miri)]

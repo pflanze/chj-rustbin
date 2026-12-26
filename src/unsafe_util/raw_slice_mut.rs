@@ -30,7 +30,7 @@ impl RawSliceMut {
         let Self { data, len } = self;
         Self {
             data: data.wrapping_sub(num_bytes),
-            len: len.wrapping_add(len),
+            len: len.wrapping_add(num_bytes),
         }
     }
 

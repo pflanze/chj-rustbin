@@ -25,7 +25,6 @@ use chj_rustbin::{
         file_contents, split3_line_range, ContentsWithMatchRange,
         ContextLineKind,
     },
-    hack_static::hack_static,
     io::{
         unix::unix_file_type::UnixFileTypeMask, unix_gr::GrInfoCache,
         unix_pw::PwInfoCache, write_all_vectored::write_all_vectored,
@@ -958,28 +957,34 @@ fn run_processing_commands<
     show_files_from_future: bool,
 ) -> &'v [MiniItem<'i, 'region, P>] {
     probe!("run_processing_commands");
-    let mut selected_items = unsafe { hack_static(&mut **items) };
+    let mut selected_items = 0..items.len();
     for cmd in cmds {
         match cmd {
             ProcessingCommand::Skip(n) => {
                 let n = selected_items.len().min(*n);
-                selected_items = &mut selected_items[n..]
+                // selected_items[n..]
+                selected_items.start += n;
             }
             ProcessingCommand::SkipTail(n) => {
                 let n = selected_items.len() - selected_items.len().min(*n);
-                selected_items = &mut selected_items[..n]
+                // selected_items[..n]
+                selected_items.end = selected_items.start + n;
             }
             ProcessingCommand::Head(n) => {
                 let n = selected_items.len().min(*n);
-                selected_items = &mut selected_items[..n]
+                // selected_items[..n]
+                selected_items.end = selected_items.start + n;
             }
             ProcessingCommand::Tail(n) => {
                 let n = selected_items.len().saturating_sub(*n);
-                selected_items = &mut selected_items[n..]
+                // selected_items[n..]
+                selected_items.start += n;
             }
-            ProcessingCommand::Reverse => selected_items.reverse(),
+            ProcessingCommand::Reverse => {
+                items[selected_items.clone()].reverse()
+            }
             ProcessingCommand::FilterDays(range) => {
-                let new_items: Vec<MiniItem<_>> = (&*selected_items)
+                let new_items: Vec<MiniItem<_>> = (&items[selected_items])
                     .into_iter()
                     .filter(|item| {
                         let f = |age_days| match range {
@@ -1008,10 +1013,10 @@ fn run_processing_commands<
                     .map(Clone::clone)
                     .collect();
                 *items = new_items;
-                selected_items = unsafe { hack_static(&mut **items) };
+                selected_items = 0..items.len();
             }
             ProcessingCommand::Filter { invert, file_types } => {
-                let new_items: Vec<MiniItem<_>> = (&*selected_items)
+                let new_items: Vec<MiniItem<_>> = (&items[selected_items])
                     .into_iter()
                     .filter(|mini_item| {
                         invert.bitxor(
@@ -1021,7 +1026,7 @@ fn run_processing_commands<
                     .map(Clone::clone)
                     .collect();
                 *items = new_items;
-                selected_items = unsafe { hack_static(&mut **items) };
+                selected_items = 0..items.len();
             }
             ProcessingCommand::LineGrep {
                 item_find_mode,
@@ -1039,7 +1044,7 @@ fn run_processing_commands<
 
                     // Flatten-in all matches (copying `mini_item` but
                     // with separate locations)
-                    (&*selected_items)
+                    (&items[selected_items])
                         .into_par_iter()
                         .flat_map(|mini_item| {
                             contents_of_mini_item("line-grep", mini_item)
@@ -1058,7 +1063,7 @@ fn run_processing_commands<
                 } else {
                     // Keep only the first match per `mini_item`, but
                     // add location information if possible
-                    (&*selected_items)
+                    (&items[selected_items])
                         .into_par_iter()
                         .filter_map(|mini_item| {
                             contents_of_mini_item("line-grep", mini_item)
@@ -1080,7 +1085,7 @@ fn run_processing_commands<
                         .collect()
                 };
                 *items = new_items;
-                selected_items = unsafe { hack_static(&mut **items) };
+                selected_items = 0..items.len();
             }
             ProcessingCommand::FileGrep {
                 item_find_mode,
@@ -1097,7 +1102,7 @@ fn run_processing_commands<
 
                     // Flatten-in all matches (copying `mini_item` but with
                     // separate locations (if `will_use_positions` is true))
-                    (&*selected_items)
+                    (&items[selected_items])
                         .into_par_iter()
                         .flat_map(|mini_item| -> Vec<MiniItem<_>> {
                             contents_of_mini_item("file-grep", mini_item)
@@ -1114,7 +1119,7 @@ fn run_processing_commands<
                     // Keep only the first match per `mini_item`, but
                     // add location information if possible and
                     // desired
-                    (&*selected_items)
+                    (&items[selected_items])
                         .into_par_iter()
                         .filter_map(|mini_item| {
                             contents_of_mini_item("file-grep", mini_item)
@@ -1133,11 +1138,11 @@ fn run_processing_commands<
                         .collect()
                 };
                 *items = new_items;
-                selected_items = unsafe { hack_static(&mut **items) };
+                selected_items = 0..items.len();
             }
         }
     }
-    selected_items
+    &items[selected_items]
 }
 
 struct TableFromItems {

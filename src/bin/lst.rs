@@ -15,6 +15,18 @@ use std::{
 use anstyle::{AnsiColor, Color, Style};
 use anyhow::{anyhow, bail, Context, Result};
 use bstr::{BStr, ByteSlice};
+use chrono::{DateTime, Datelike, Local, Timelike};
+use clap::Parser;
+use internal_iterator::InternalIterator;
+use log::info;
+use rand::{rngs::ThreadRng, Rng};
+use rayon::{
+    iter::{IntoParallelIterator, ParallelBridge},
+    prelude::ParallelIterator,
+    slice::{ParallelSlice, ParallelSliceMut},
+};
+use regex::Regex;
+
 use chj_rustbin::{
     bag::Bag,
     contents::Contents,
@@ -51,17 +63,6 @@ use chj_rustbin::{
     },
     time::age_at::AgeAt,
 };
-use chrono::{DateTime, Datelike, Local, Timelike};
-use clap::Parser;
-use internal_iterator::InternalIterator;
-use log::info;
-use rand::{rngs::ThreadRng, Rng};
-use rayon::{
-    iter::{IntoParallelIterator, ParallelBridge},
-    prelude::ParallelIterator,
-    slice::{ParallelSlice, ParallelSliceMut},
-};
-use regex::Regex;
 
 const MIN_OUT_SLICE_LEN: usize = 500000;
 

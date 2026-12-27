@@ -8,7 +8,10 @@ use std::{
 
 use anyhow::anyhow;
 
-pub fn spawnt<F, T>(name: &str, f: F) -> std::io::Result<JoinHandle<T>>
+pub fn spawnt<F, T, S: Into<String>>(
+    name: S,
+    f: F,
+) -> std::io::Result<JoinHandle<T>>
 where
     F: FnOnce() -> T,
     F: Send + 'static,

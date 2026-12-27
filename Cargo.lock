@@ -204,9 +204,9 @@ dependencies = [
 
 [[package]]
 name = "cj-path-util"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "306289ccbc14f919c0ba5a062cfc01ea0b2bbdc148860abafb31d4351fa0d654"
+checksum = "42d7b729a877f815267aeee0a2e7890d63e77a6cb55192bd3a7a57d892e0661a"
 dependencies = [
  "anyhow",
  "lazy_static",

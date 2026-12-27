@@ -159,19 +159,30 @@ enum Command {
         #[clap(long)]
         report_to: Option<PathBuf>,
 
-        /// If `BASE_DIR/build/` does not contain a `linux` subdir, please
-        /// specify the version of linux that should be downloaded (it is
-        /// signature-checked and unpacked). Once the linux directory
-        /// exists, this argument is ignored. Also, this is just the
-        /// version of the snapshot that is downloaded, `kernel-upgrade`
-        /// will afterwards automatically update the sublevel (of
-        /// `version.patchlevel.sublevel`) to the newest available.
+        /// The version of linux to start from if `BASE_DIR/build/`
+        /// does not contain a `linux` subdir.
+        ///
+        /// This is just the version started from--it will be updated
+        /// to the newest current release of the same kernel line
+        /// before being built.
+        ///
+        /// If not given, an error is reported in this situation. Note
+        /// that while applying changes during an update of the build
+        /// directory to a newer release, the build directory is
+        /// temporarily renamed, and if interrupted, the program will
+        /// be returning an error forever after if run
+        /// automatically. It is thus recommended to always specify
+        /// this argument, unless you have a special need to not
+        /// deviate from kernel contents you initially provided
+        /// unpacked (like, you applied custom patches).
         initial_linux_version: Option<KernelVersion>,
 
         /// If `BASE_DIR/build/` does not contain a `linux` subdir and
-        /// hence a kernel is freshly unpacked, copy the file given here
-        /// into it as `.config` file before running `make oldconfig` for
-        /// the first time.
+        /// hence a kernel is freshly unpacked, copy the file given
+        /// here into it as the `.config` file before running `make
+        /// oldconfig` for the first time. If not provided, the Linux
+        /// build process will create its default configuration
+        /// instead.
         initial_config_path: Option<PathBuf>,
     },
 

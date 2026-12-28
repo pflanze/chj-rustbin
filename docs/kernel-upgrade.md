@@ -10,7 +10,10 @@ security) makes this time consuming. Also, getting the patches is more
 bandwidth efficient than `git pull` from the upstream repository, but
 verifying the signatures makes it rather complicated and error prone,
 shell scripts don't automatically cache, and the process is convoluted
-enough that bugs when using makefiles could easily arise.
+enough that bugs when using makefiles could easily arise. Downloading
+`tar.xz` files instead of incremental patches needs to apply the diff
+between the previously unpacked tar and the new tar to the existing
+build dir if object files should be reused for build speed...
 
 The [`kernel-upgrade`](../src/bin/kernel-upgrade.rs) program
 implements that process in Rust, with somewhat extensive use of the

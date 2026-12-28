@@ -30,6 +30,10 @@ a chat bot was used for help, except if mentioned in the commit
 message. This will stay that way into the foreseeable future, and I
 promise to update this statement if or when that changes.
 
+## Programs with their own documentation
+
+* [`lst`](docs/lst.md): get file listings that ls can't do
+
 ## Install
 
 Everything builds using `cargo` just fine. But there is also a

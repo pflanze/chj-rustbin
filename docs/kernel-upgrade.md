@@ -10,15 +10,14 @@ security) makes this time consuming. Also, getting the patches is more
 bandwidth efficient than `git pull` from the upstream repository, but
 verifying the signatures makes it rather complicated and error prone,
 shell scripts don't automatically cache, and the process is convoluted
-enough that bugs could easily arise.
+enough that bugs when using makefiles could easily arise.
 
 The [`kernel-upgrade`](../src/bin/kernel-upgrade.rs) program
 implements that process in Rust, with somewhat extensive use of the
 type system to help prevent bugs.
 
-This is still a work in progress, but the main functionality is
-implemented and I have been running it in production since October
-2026:
+The main functionality is implemented and I have been running it in
+production since October 2026:
 
 - The `update` subcommand: 
 
@@ -27,8 +26,8 @@ implemented and I have been running it in production since October
       config file to it, optionally runs `make oldconfig` and if
       needed the full build.
 
-    - After the initial version, depending on the specified retrieval
-      mode, either:
+    - After the initial version, fetches and applies updates, in one
+      of two specified retrieval modes:
     
         - `incr-patch`: retrieves the incremental patch file, checks
           its SHA256 sum in the upstream `sha256sums.asc` file after
@@ -74,14 +73,14 @@ implemented and I have been running it in production since October
   deletes kernels of the same level and more than 2 point releases
   back to free up space.
 
-As written in the [main README](../README.md), this code is manually
-written, with bug-free behaviour and security as primary
-objectives. The external Rust dependencies (including recursive
-dependencies) as provided in [`Cargo.lock`](../Cargo.lock) have been
-vetted (verified to match their git repository and having lots of
-downloads or cursory look through the sources) and are also older, as
-a cooling measure and generally because I've been reusing the same
-versions across projects for a long time.
+As written in the main [README](../README.md) of this repository, this
+code is manually written, with bug-free behaviour and security as
+primary objectives. The external Rust dependencies (including
+recursive dependencies) as provided in [`Cargo.lock`](../Cargo.lock)
+have been vetted (verified to match their git repository and having
+lots of downloads or cursory look through the sources) and are also
+older, as a cooling measure and generally because I've been reusing
+the same versions across projects for a long time.
 
 ## Installation
 

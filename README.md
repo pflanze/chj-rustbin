@@ -33,6 +33,7 @@ promise to update this statement if or when that changes.
 ## Programs with their own documentation
 
 * [`lst`](docs/lst.md): get file listings that ls can't do
+* [`kernel-upgrade`](docs/kernel-upgrade.md): automatic and secure Linux kernel upgrades from source
 
 ## Install
 
@@ -85,6 +86,6 @@ After that, `make all-musl` in chj-rustbin should work.
 
 ## Issues
 
-While I'm almost exclusively developing this repository by myself, I
+Since I'm currently almost exclusively developing this repository by myself, I
 am recording open issues as files in the [open/](open/) folder. Don't
 let that stop you from opening GitHub issues.

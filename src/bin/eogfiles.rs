@@ -1,11 +1,11 @@
 use std::{
     ffi::OsStr,
-    io::{stdin, Read},
+    io::{Read, stdin},
     os::unix::fs::symlink,
     path::PathBuf,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use bstr::{ByteSlice, ByteVec};
 use chj_rustbin::{
     script_tools::ScriptContext, util::forked_drop::ForkedDropper,

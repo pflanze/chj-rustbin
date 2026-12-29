@@ -10,13 +10,13 @@
 
 use std::{
     convert::Infallible,
-    fs::{remove_file, rename, File},
+    fs::{File, remove_file, rename},
     path::Path,
     sync::Arc,
     time::Duration,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use cj_path_util::{
     path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
 };
@@ -25,13 +25,13 @@ use crate::{
     def_file_kind_with_suffix,
     easy_webget::{EasyWebget, GetToFileError},
     file_make::{
+        MakeError,
         min_age::WithMinAge,
         target_info::{Ageing, WithAgeing},
-        MakeError,
     },
     gpg::{Gpg, GpgKeyRef},
     kernel_upgrade::{
-        check_equal_content::{check_equal_content, IsCooling},
+        check_equal_content::{IsCooling, check_equal_content},
         file_kind::{FileKind, FileKindWithSuffix, FileName, FilePath},
         fm::Fm,
         kernel_worker::{FileKindChecked, KernelWorker},

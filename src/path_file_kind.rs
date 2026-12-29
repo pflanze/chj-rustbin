@@ -44,7 +44,7 @@ impl ToFileKind for &OsStr {
                     "png" | "jpg" | "jpeg" | "gif" | "webp" | "webm"
                     | "tiff" | "mov" => return Some(FileKind::VisualMedia),
                     "mp3" | "wav" | "flac" | "aac" | "ogg" => {
-                        return Some(FileKind::Audio)
+                        return Some(FileKind::Audio);
                     }
                     "gz" | "tar" | "bz2" | "lzo" | "xz" | "zstd" | "zst"
                     | "zip" | "rz" => return Some(FileKind::Archive),

@@ -1,9 +1,8 @@
 use std::{
     borrow::Borrow,
     collections::{
-        btree_map,
+        BTreeMap, HashMap, btree_map,
         hash_map::{Entry, OccupiedEntry},
-        BTreeMap, HashMap,
     },
     convert::TryInto,
     fmt::Display,

@@ -25,11 +25,7 @@ pub fn syncfs(fd: i32) -> Result<(), Errno> {
         // being direct FFI?
         libc::syncfs(fd)
     };
-    if r < 0 {
-        Err(Errno::last())
-    } else {
-        Ok(())
-    }
+    if r < 0 { Err(Errno::last()) } else { Ok(()) }
 }
 
 pub fn open<P: AsRef<OsStr>>(
@@ -45,11 +41,7 @@ pub fn open<P: AsRef<OsStr>>(
         // is properly null-terminated (XX right?)
         libc::open(c_path.as_ptr(), flags, mode)
     };
-    if r < 0 {
-        Err(Errno::last())
-    } else {
-        Ok(r)
-    }
+    if r < 0 { Err(Errno::last()) } else { Ok(r) }
 }
 
 pub trait SyncFs {

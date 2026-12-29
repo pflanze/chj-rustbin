@@ -44,10 +44,6 @@ impl<T, I: Iterator<Item = T>> Iterator for Chunks<T, I> {
                 break;
             }
         }
-        if vs.is_empty() {
-            None
-        } else {
-            Some(vs)
-        }
+        if vs.is_empty() { None } else { Some(vs) }
     }
 }

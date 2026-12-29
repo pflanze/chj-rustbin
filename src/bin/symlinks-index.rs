@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{stdin, stdout, BufRead, BufWriter, Write};
+use std::io::{BufRead, BufWriter, Write, stdin, stdout};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 

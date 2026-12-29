@@ -1,4 +1,4 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use chj_rustbin::util::div::{hashmap_add, hashmap_get_mut_vivify};
 use chrono::{Datelike, NaiveDate, Timelike};
 use clap::Parser;
@@ -18,7 +18,7 @@ use chj_rustbin::{
     text::parseutil::{
         after_white, cleanwhite, is_all_white, key_val, parse_byte_multiplier,
     },
-    time::tai::{parse_timestamp, Tai64Format},
+    time::tai::{Tai64Format, parse_timestamp},
 };
 
 #[cfg(not(miri))]
@@ -595,7 +595,7 @@ fn main() -> Result<()> {
         // |datapoint: &Datapoint| -> u64 { datapoint.timestamp.0.0 }
         // so:
         fn timestamp_second(datapoint: &Datapoint) -> u64 {
-            datapoint.timestamp.0 .0
+            datapoint.timestamp.0.0
         }
 
         let mut outputs = (0..NUM_INTERFACES)

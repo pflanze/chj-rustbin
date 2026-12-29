@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Result, anyhow, bail};
 use chrono::{DateTime, Local, Utc};
 use tai64::Tai64N;
 

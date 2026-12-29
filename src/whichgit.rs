@@ -11,7 +11,9 @@ pub enum GitDirError {
         String::from_utf8_lossy(stderr)
     )]
     GitError { stderr: Vec<u8>, code: i32 },
-    #[error("expected a string from `git rev-parse --git-dir` ending with .git, but got: {0:?}")]
+    #[error(
+        "expected a string from `git rev-parse --git-dir` ending with .git, but got: {0:?}"
+    )]
     ExpectedDotGit(String),
 }
 

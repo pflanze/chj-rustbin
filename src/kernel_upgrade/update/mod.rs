@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use anyhow::{anyhow, bail, Context, Result};
-use lazy_result::{lazyresult, TryForce};
+use anyhow::{Context, Result, anyhow, bail};
+use lazy_result::{TryForce, lazyresult};
 
 use crate::{
     impl_display_for_value_enum,

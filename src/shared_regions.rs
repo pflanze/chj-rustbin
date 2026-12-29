@@ -19,7 +19,7 @@
 //! again to drop it; there's potential to improve that more.
 
 use std::{
-    collections::{hash_map::Entry, HashMap},
+    collections::{HashMap, hash_map::Entry},
     ffi::OsStr,
     io::stderr,
     marker::PhantomData,
@@ -202,7 +202,9 @@ impl<'g, E: SharedRegionExtension> Drop for SharedRegion<'g, E> {
                         boxes_and_regions.1.push(inner_shared_region);
                     }
                     Entry::Vacant(_) => {
-                        unreachable!("entry for thread was made when creating the SharedRegion")
+                        unreachable!(
+                            "entry for thread was made when creating the SharedRegion"
+                        )
                     }
                 }
             }

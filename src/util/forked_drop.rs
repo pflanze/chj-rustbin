@@ -1,10 +1,10 @@
 use std::{mem::ManuallyDrop, process::exit};
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use derive_more::Deref;
 use nix::{
     errno::Errno,
-    unistd::{close, fork, pipe, setsid, write, ForkResult},
+    unistd::{ForkResult, close, fork, pipe, setsid, write},
 };
 use tempfile::TempDir;
 

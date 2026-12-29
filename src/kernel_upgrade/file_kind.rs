@@ -15,7 +15,7 @@ use crate::{
     impl_max_age_none, impl_min_age_none,
     mystring::MyString23,
     scripting::file_name_string::{
-        check_file_name_string, FileNameStringError,
+        FileNameStringError, check_file_name_string,
     },
 };
 

@@ -3,7 +3,7 @@ use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
     fmt::Debug,
-    io::{stdout, Write},
+    io::{Write, stdout},
     ops::{Deref, Range},
     os::unix::prelude::OsStrExt,
     path::{Path, PathBuf},
@@ -13,7 +13,7 @@ use std::{
     time::SystemTime,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use chrono::{
     DateTime, Datelike, Duration, Local, NaiveDateTime, NaiveTime, Timelike,
     Utc, Weekday,
@@ -22,17 +22,18 @@ use clap::Parser;
 use once_cell::sync::OnceCell;
 use rayon::prelude::ParallelBridge;
 use rayon::{iter::ParallelIterator, slice::ParallelSliceMut};
-use ref_cons_list::{cons, List};
+use ref_cons_list::{List, cons};
 use regex::Regex;
 
 use chj_rustbin::{
+    T,
     chunks::ChunksOp,
     fp::compose,
     impl_item_options_from,
     io::{
         excludes::default_excludes,
         file_path_type::{
-            recursive_file_path_types_iter, FilePathType, ItemOptions,
+            FilePathType, ItemOptions, recursive_file_path_types_iter,
         },
     },
     io_utils::broken_pipe_to_exit::BrokenPipeToExit,
@@ -47,7 +48,6 @@ use chj_rustbin::{
     parse_error,
     region::Region,
     time::naive_date_time_without_year::NaiveDateTimeWithoutYear,
-    T,
 };
 
 #[cfg(not(miri))]
@@ -456,10 +456,14 @@ fn t_add_year_from_mtime() {
         t(&noyear(2, 28), ndt(2023, 12, 1), &range1),
         ok(2024, 2, 28)
     );
-    assert_eq!(t(&noyear(3, 1), ndt(2023, 12, 1), &range1).unwrap_err().message,
-               "date `03-01 00:00:00` candidates 2023-03-01 00:00:00, \
+    assert_eq!(
+        t(&noyear(3, 1), ndt(2023, 12, 1), &range1)
+            .unwrap_err()
+            .message,
+        "date `03-01 00:00:00` candidates 2023-03-01 00:00:00, \
                 2024-03-01 00:00:00, 2022-03-01 00:00:00 are all too far removed \
-                from mtime `2023-12-01 00:00:00`");
+                from mtime `2023-12-01 00:00:00`"
+    );
     assert_eq!(
         t(&noyear(12, 28), ndt(2024, 1, 15), &range1),
         ok(2023, 12, 28)
@@ -468,10 +472,14 @@ fn t_add_year_from_mtime() {
         t(&noyear(12, 16), ndt(2024, 1, 15), &range1),
         ok(2023, 12, 16)
     );
-    assert_eq!(t(&noyear(12, 15), ndt(2024, 1, 15), &range1).unwrap_err().message,
-               "date `12-15 00:00:00` candidates 2024-12-15 00:00:00, \
+    assert_eq!(
+        t(&noyear(12, 15), ndt(2024, 1, 15), &range1)
+            .unwrap_err()
+            .message,
+        "date `12-15 00:00:00` candidates 2024-12-15 00:00:00, \
                 2025-12-15 00:00:00, 2023-12-15 00:00:00 are all too far removed \
-                from mtime `2024-01-15 00:00:00`");
+                from mtime `2024-01-15 00:00:00`"
+    );
     assert_eq!(
         t(&noyear(2, 30), ndt(2024, 2, 15), &range1)
             .unwrap_err()
@@ -2552,11 +2560,7 @@ fn main() -> Result<()> {
                         }
                     })
                     .collect();
-                if items.is_empty() {
-                    None
-                } else {
-                    Some(items)
-                }
+                if items.is_empty() { None } else { Some(items) }
             },
         )
         .collect();
@@ -2939,22 +2943,28 @@ mod tests {
         };
         assert_eq!(t("2024-09-29_205249_Sun"), ok);
         assert_eq!(t("2024-09-29 20:52:49 Sun"), ok);
-        assert_eq!(te("2024-09-29 20:52:49 Mon"),
-                   "invalid weekday: given Mon, but date is for Sun at \"2024-09-29 20:52:49 Mon\"");
+        assert_eq!(
+            te("2024-09-29 20:52:49 Mon"),
+            "invalid weekday: given Mon, but date is for Sun at \"2024-09-29 20:52:49 Mon\""
+        );
         assert_eq!(t("2024/09/29 20:52:49 Sun"), ok);
         assert_eq!(t("2024/09/29 20:52:49"), ok);
         assert_eq!(
             te("2024/09/29 20:52:49 foo"),
             "garbage after datetime string \"2024/09/29 20:52:49\" at \"foo\""
         );
-        assert_eq!(te("2024-09-29_205249_Mon"),
-                   "invalid weekday: given Mon, but date is for Sun at \"2024-09-29_205249_Mon\"");
+        assert_eq!(
+            te("2024-09-29_205249_Mon"),
+            "invalid weekday: given Mon, but date is for Sun at \"2024-09-29_205249_Mon\""
+        );
         assert_eq!(t("2024-09-29_205249 Sun"), ok);
         assert_eq!(t("2024-09-29_205249 Sun   "), ok);
         assert_eq!(t("2024-09-29_205249 Sunday   "), ok);
         assert_eq!(t("2024-09-29_20:52:49 Sun   "), ok);
-        assert_eq!(te("2024-09-29_2052:49 Sun   "),
-                   "garbage after datetime string \"2024-09-29_2052\" at \":49 Sun   \"");
+        assert_eq!(
+            te("2024-09-29_2052:49 Sun   "),
+            "garbage after datetime string \"2024-09-29_2052\" at \":49 Sun   \""
+        );
         assert_eq!(t("2024-09-29_20:5249 Sun   "), ok);
         // allow this?:
         assert_eq!(
@@ -2965,8 +2975,10 @@ mod tests {
             te("2024-09-29_205249 Sund"),
             "garbage after datetime string \"2024-09-29_205249\" at \"Sund\""
         );
-        assert_eq!(te("2024-09-29_205249 Sun Sun"),
-                   "garbage after datetime string \"2024-09-29_205249 Sun\" at \"Sun\"");
+        assert_eq!(
+            te("2024-09-29_205249 Sun Sun"),
+            "garbage after datetime string \"2024-09-29_205249 Sun\" at \"Sun\""
+        );
         assert_eq!(
             te("2024/09/29"),
             "time is required but missing after \"09/29\" at end of input"

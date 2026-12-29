@@ -1,6 +1,6 @@
 use std::{io::Write, ops::Deref};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::{
     debian_version::{
@@ -252,23 +252,20 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     https://lists.debian.org/debian-announce/1995/msg00007.html"#,
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "_",
                 number: rn!(1.1),
                 release_date: "1996-06-17",
                 num_packages_binary: "474 + 50 non-free",
                 num_packages_source: None,
-                num_developers: Some(    "100 (leader Bruce Perens)"),
+                num_developers: Some("100 (leader Bruce Perens)"),
                 securitysupport_termination_date: None,
                 comments: r#"
                     Ian Murdock stepped down 1996-03-04, handed over to Bruce Perens
                     (https://lists.debian.org/debian-announce/1996/msg00003.html).
                     https://lists.debian.org/debian-announce/1996/msg00021.html"#,
                 point_releases: point_releases![],
-
-              },
-
+            },
             // https://lists.debian.org/debian-announce/1996/msg00026.html
             // Wikipedia says "nearly two hundred volunteers"
             ReleaseInfo {
@@ -282,7 +279,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 comments: "",
                 point_releases: point_releases![],
             },
-
             // https://lists.debian.org/debian-announce/1997/msg00013.html
             ReleaseInfo {
                 name: "_",
@@ -295,7 +291,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 comments: "",
                 point_releases: point_releases![],
             },
-
             // Is the 1500+ number for binary packages really?
             // https://lists.debian.org/debian-announce/1998/msg00015.html
             ReleaseInfo {
@@ -309,7 +304,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 comments: "",
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "slink",
                 number: rn!(2.1),
@@ -328,21 +322,19 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     https://lists.debian.org/debian-announce/1999/msg00005.html"#,
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "potato",
                 number: rn!(2.2),
                 release_date: "2000-08-15",
                 num_packages_binary: "3900+",
                 num_packages_source: Some("2600+"),
-                num_developers: Some( "450+"),
+                num_developers: Some("450+"),
                 securitysupport_termination_date: None,
                 comments: r#"
                     PowerPC and ARM
                     Introduction of "Testing" distribution ("unstable" did already exist)"#,
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "woody",
                 number: rn!(3.0),
@@ -354,21 +346,19 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 comments: "First on DVD media",
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "sarge",
                 number: rn!(3.1),
                 release_date: "2005-06-06",
                 num_packages_binary: "~15000",
                 num_packages_source: None,
-                num_developers: Some( "1500+"),
+                num_developers: Some("1500+"),
                 securitysupport_termination_date: None,
                 comments: r#"
                     *unofficial* AMD64 port; new installer (with RAID, XFS and LVM support)
                     'aptitude as the selected tool for package management'"#,
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "etch",
                 number: rn!(4.0),
@@ -380,7 +370,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 comments: "Includes AMD64, but drops m68k (which was still in unstable, though)",
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "lenny",
                 number: rn!(5.0),
@@ -399,7 +388,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 "#,
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "squeeze",
                 number: rn!(6.0),
@@ -411,7 +399,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 comments: r#""#,
                 point_releases: point_releases![],
             },
-
             ReleaseInfo {
                 name: "wheezy",
                 number: rn!(7.0),
@@ -435,7 +422,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     ["7.11", "2016-06-04 (final update)"],
                 ],
             },
-
             ReleaseInfo {
                 name: "jessie",
                 number: rn!(8.0),
@@ -459,7 +445,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     ["8.11", "2018-08-31 (final update)"],
                 ],
             },
-
             ReleaseInfo {
                 name: "stretch",
                 number: rn!(9.0),
@@ -493,10 +478,9 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     // recently-released 9.10, in order to resolve a critical problem
                     // with the installer that was discovered during image testing.
                     ["9.12", "2020-02-08"],
-                    ["9.13", "2020-07-18 (final update)" ],
+                    ["9.13", "2020-07-18 (final update)"],
                 ],
             },
-
             ReleaseInfo {
                 name: "buster",
                 number: rn!(10.0),
@@ -525,7 +509,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     // ["10.16", ],
                 ],
             },
-
             ReleaseInfo {
                 name: "bullseye",
                 number: rn!(11.0),
@@ -533,7 +516,7 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                 num_packages_binary: "59551",
                 num_packages_source: Some("30000+"),
                 num_developers: None,
-                securitysupport_termination_date: Some("2026-08-14~" ),
+                securitysupport_termination_date: Some("2026-08-14~"),
                 comments: r#""#,
                 point_releases: point_releases![
                     ["11.1", "2021-10-09"],
@@ -549,7 +532,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     ["11.11", "2024-08-31"],
                 ],
             },
-
             ReleaseInfo {
                 name: "bookworm",
                 number: rn!(12.0),
@@ -575,7 +557,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     ["12.13", "2026-01-10"],
                 ],
             },
-
             ReleaseInfo {
                 name: "trixie",
                 number: rn!(13.0),
@@ -592,7 +573,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
                     ["13.4", "2026-03-14"],
                 ],
             },
-
             // ReleaseInfo {
             //     name: "_",
             //     number: rn!(),
@@ -604,7 +584,6 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
             //     comments: r#""#,
             //     point_releases: point_releases![],
             // },
-
         ],
         // The next upcoming release (sid)
         ReleaseInfo {
@@ -618,7 +597,7 @@ fn releases() -> (Vec<ReleaseInfo>, ReleaseInfo) {
             securitysupport_termination_date: None,
             comments: "",
             point_releases: point_releases![],
-        }
+        },
     )
 }
 

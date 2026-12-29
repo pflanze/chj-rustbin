@@ -2,11 +2,11 @@
 //! which has gotten too hacky und untyped.
 
 use std::{
-    io::{stdout, Write},
+    io::{Write, stdout},
     str::FromStr,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use chj_rustbin::debian_version::{
     contributors::Contributors, infos::Infos, parse::DebianVersion,
     release_info::ParsedReleaseInfo,
@@ -57,7 +57,7 @@ fn main() -> Result<()> {
                     "reading file '/etc/debian_version' -- reading the version \
                      is for Debian only; you can instead pass a version/name \
                      as an argument"
-            )
+                )
             },
         )?;
         &tmp

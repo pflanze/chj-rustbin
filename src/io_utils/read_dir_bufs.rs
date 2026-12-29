@@ -2,7 +2,7 @@
 
 use std::{fs::ReadDir, os::unix::ffi::OsStrExt};
 
-use rayon::iter::{plumbing::Folder, ParallelIterator};
+use rayon::iter::{ParallelIterator, plumbing::Folder};
 
 use crate::io_utils::read_buf::ReadBufStreamError;
 

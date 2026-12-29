@@ -1,7 +1,7 @@
 use std::{fs::File, path::Path};
 
-use anyhow::{anyhow, Context, Result};
-use cj_path_util::temp_file::{unbuffered_temp_file_for, Permissions};
+use anyhow::{Context, Result, anyhow};
+use cj_path_util::temp_file::{Permissions, unbuffered_temp_file_for};
 
 /// Like `std::fs::copy` except uses a temp file and rename approach
 /// to writing to `target`.

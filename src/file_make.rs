@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 
 use crate::{
     file_make::{
@@ -263,7 +263,7 @@ impl FileMake {
                 FileMakeMode::ReportMissing => {
                     return Err(MakeError::Missing(
                         target_ref.to_owned().into(),
-                    ))
+                    ));
                 }
             }
 

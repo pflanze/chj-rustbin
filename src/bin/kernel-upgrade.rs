@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use cj_path_util::path_util::AppendToPath;
 use clap::Parser;
 
@@ -27,7 +27,7 @@ use chj_rustbin::{
     util::{
         ask_yn::ask_yn,
         display_vec::DebugItems,
-        network_interface::{external_interfaces, SummarizeAs},
+        network_interface::{SummarizeAs, external_interfaces},
         num_hardware_threads::num_hardware_threads,
     },
     utillib::{into_arc_path::IntoArcPath, show_list::ShowList},
@@ -36,7 +36,7 @@ use fancy_duration::FancyDuration;
 use glob::Pattern;
 use libc::uid_t;
 use log::{debug, info};
-use nix::unistd::{getuid, Uid};
+use nix::unistd::{Uid, getuid};
 
 enum ReportKind {
     NoChange,

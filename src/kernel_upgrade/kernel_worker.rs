@@ -3,16 +3,16 @@ use std::{
     str::FromStr, sync::Arc, time::Duration,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use cj_path_util::path_util::AppendToPath;
 use lazy_static::lazy_static;
-use nix::fcntl::{flock, FlockArg};
+use nix::fcntl::{FlockArg, flock};
 use regex::bytes::Regex;
 
 use crate::{
     def_file_kind, def_subdirs,
     easy_webget::EasyWebget,
-    file_make::{target_info::TargetInfo, FileMake, MakeError, ShownTargets},
+    file_make::{FileMake, MakeError, ShownTargets, target_info::TargetInfo},
     gpg::Gpg,
     kernel_upgrade::{
         file_kind::{FileKind, FilePath},

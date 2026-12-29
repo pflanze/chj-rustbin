@@ -11,7 +11,7 @@ use crate::{
         get_release::ReleaseNameAndNumber,
         infos::Infos,
         parse::ReleaseNumber,
-        release_info::{release_prefix, ParsedReleaseInfo},
+        release_info::{ParsedReleaseInfo, release_prefix},
     },
     util::pad::{
         line_up_on_colon, pad_string_dotadjust, pad_string_leftadjust,

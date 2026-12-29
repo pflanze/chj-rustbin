@@ -78,7 +78,9 @@ mod tests {
     #[test]
     fn t_filetype() -> Result<()> {
         if cfg!(miri) {
-            eprintln!("skipping t_filetype since running under miri (stat not supported)");
+            eprintln!(
+                "skipping t_filetype since running under miri (stat not supported)"
+            );
             return Ok(());
         }
 

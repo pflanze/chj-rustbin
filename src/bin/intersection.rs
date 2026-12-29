@@ -1,11 +1,11 @@
 use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{stdout, BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Write, stdout};
 use std::os::unix::prelude::FromRawFd;
 use std::path::PathBuf;
 
-use anyhow::{anyhow, bail, Context, Error, Result};
+use anyhow::{Context, Error, Result, anyhow, bail};
 use bstr::{BStr, ByteSlice, ByteVec};
 use chj_rustbin::io_utils::broken_pipe_to_exit::BrokenPipeToExit;
 use chj_rustbin::util::lines_chunks::{LinesChunksSettings, ParLinesChunks};

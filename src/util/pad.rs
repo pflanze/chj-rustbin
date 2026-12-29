@@ -35,11 +35,7 @@ pub fn pad_string_dotadjust(
             .enumerate()
             .filter_map(
                 |(chari, (bytei, c))| {
-                    if c == dot {
-                        Some((chari, bytei))
-                    } else {
-                        None
-                    }
+                    if c == dot { Some((chari, bytei)) } else { None }
                 },
             );
     if let Some((_chari, bytei)) = dotpositions.next() {

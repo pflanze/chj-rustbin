@@ -10,16 +10,16 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use chj_rustbin::region::Region;
 use clap::Parser;
 use rayon::iter::IntoParallelIterator;
 use rayon::iter::ParallelIterator;
 
 use chj_rustbin::impl_item_options_from;
-use chj_rustbin::io::excludes::{default_excludes, empty_excludes, Excludes};
+use chj_rustbin::io::excludes::{Excludes, default_excludes, empty_excludes};
 use chj_rustbin::io::file_path_type::{
-    file_path_types_vec, FilePathType, ItemOptions,
+    FilePathType, ItemOptions, file_path_types_vec,
 };
 
 use chj_rustbin::text::naturallanguagejoin::NaturalLanguageJoin;

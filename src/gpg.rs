@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, fmt::Display, path::Path};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use bstr::{BString, ByteSlice};
 use cj_path_util::temp_path::{TempPathOptions, TempfileError};
 

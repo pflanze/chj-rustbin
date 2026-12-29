@@ -1,14 +1,14 @@
 use std::{
     cmp::Ordering,
-    io::{stdout, BufWriter, Write},
+    io::{BufWriter, Write, stdout},
     os::{unix::fs::MetadataExt, unix::prelude::OsStrExt},
     path::PathBuf,
     process::exit,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use chj_rustbin::{
-    duu::{bytes_to_kb, to_human_readable, DirDiskUsage, GetDirDiskUsage},
+    duu::{DirDiskUsage, GetDirDiskUsage, bytes_to_kb, to_human_readable},
     get_terminal_width::get_terminal_width,
 };
 use clap::Parser;
@@ -78,7 +78,9 @@ fn main() -> Result<()> {
     let top_metadata = std::fs::symlink_metadata(&dir_path)
         .with_context(|| anyhow!("getting metadata of {dir_path:?}"))?;
     if !top_metadata.is_dir() {
-        bail!("given path is not to a directory (add a slash if this is a symlink): {dir_path:?}")
+        bail!(
+            "given path is not to a directory (add a slash if this is a symlink): {dir_path:?}"
+        )
     }
 
     let gdu = GetDirDiskUsage {

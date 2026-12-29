@@ -105,7 +105,9 @@ fn t_position_size() {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("position has a line or column value too large to be converted to Position64: {0:?}")]
+#[error(
+    "position has a line or column value too large to be converted to Position64: {0:?}"
+)]
 pub struct PositionTruncationError(pub Position128);
 
 impl TryFrom<Position128> for Position64 {

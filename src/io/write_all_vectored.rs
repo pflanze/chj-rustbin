@@ -39,7 +39,7 @@ pub fn _write_all_vectored<const TESTING: bool, const DEBUG: bool>(
     let mut num_slices_done = 0;
     loop {
         let written = if TESTING {
-            use rand::{thread_rng, Rng};
+            use rand::{Rng, thread_rng};
             let mut rng = thread_rng();
             let all_to_write = tot_size.saturating_sub(tot_written);
             if DEBUG {

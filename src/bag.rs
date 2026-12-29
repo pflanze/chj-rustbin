@@ -7,7 +7,7 @@
 // Also see: `StringTree` (xmlhub-indexer)
 
 use std::{
-    mem::{swap, transmute, MaybeUninit},
+    mem::{MaybeUninit, swap, transmute},
     num::NonZeroUsize,
     ops::ControlFlow,
 };
@@ -401,8 +401,10 @@ impl<T> Bag<T> {
                         // MIN_OUT_SLICE_LEN above is processed
                         // without spawning a new task
                         if n > 0 {
-                            probe!(format!("_par_flatten remainder n={n} out_rest.len()={}",
-                                           out_rest.len()));
+                            probe!(format!(
+                                "_par_flatten remainder n={n} out_rest.len()={}",
+                                out_rest.len()
+                            ));
                             _par_flatten(bags_rest, out_rest);
                         }
                     });

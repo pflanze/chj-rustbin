@@ -3,9 +3,9 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use chj_rustbin::util::network_interface::{
-    external_interfaces, ExternalInterfaces, SummarizeAs,
+    ExternalInterfaces, SummarizeAs, external_interfaces,
 };
 use clap::Parser;
 use log::{debug, info};

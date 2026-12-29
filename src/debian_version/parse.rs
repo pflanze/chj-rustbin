@@ -2,7 +2,7 @@
 
 use std::{fmt::Display, str::FromStr};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::mystring::MyString23;
 
@@ -49,7 +49,9 @@ impl FromStr for ReleaseNumber {
         })?;
         if let Some(p1) = parts.next() {
             if parts.next().is_some() {
-                bail!("expecting major.minor version number, but got more parts: {s:?}");
+                bail!(
+                    "expecting major.minor version number, but got more parts: {s:?}"
+                );
             }
             let minor = Some(u16::from_str(p1).with_context(|| {
                 anyhow!("expecting a number string, got: {p1:?}")

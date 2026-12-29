@@ -1,6 +1,6 @@
 use nix::{
-    unistd::{getegid, geteuid, setegid, seteuid, Gid, Uid},
     Error,
+    unistd::{Gid, Uid, getegid, geteuid, setegid, seteuid},
 };
 use num_threads::is_single_threaded;
 

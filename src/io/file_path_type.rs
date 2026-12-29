@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::{ffi::OsString, fmt::Debug, path::PathBuf};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use genawaiter::sync::Gen;
 use log::trace;
 

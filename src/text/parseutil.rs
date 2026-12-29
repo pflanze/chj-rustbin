@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Result, anyhow, bail};
 
 pub fn is_all(s: &str, pred: impl Fn(char) -> bool) -> bool {
     s.chars().all(pred)
@@ -48,11 +48,7 @@ pub fn drop_white_end(s: &str) -> &str {
 
 pub fn after_white(s: &str) -> Option<&str> {
     let s2 = drop_white(s);
-    if std::ptr::eq(s, s2) {
-        None
-    } else {
-        Some(s2)
-    }
+    if std::ptr::eq(s, s2) { None } else { Some(s2) }
 }
 
 pub fn cleanwhite(s: &str) -> &str {

@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use enumn::N;
 
 #[derive(N, Clone, Copy, Debug, PartialEq, Eq)]

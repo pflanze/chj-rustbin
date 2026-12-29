@@ -7,7 +7,7 @@ use std::{
     convert::Infallible,
     fmt::{Debug, Display},
     hash::Hash,
-    mem::{transmute, ManuallyDrop},
+    mem::{ManuallyDrop, transmute},
     num::NonZeroU8,
     ops::Deref,
     path::Path,

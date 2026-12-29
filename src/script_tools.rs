@@ -3,7 +3,7 @@ use std::{
     ffi::OsStr,
     fmt::{Arguments, Debug},
     fs::{DirEntry, File},
-    io::{stderr, Read, StderrLock, Write},
+    io::{Read, StderrLock, Write, stderr},
     ops::{Deref, DerefMut},
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
@@ -11,15 +11,15 @@ use std::{
     sync::{Arc, MutexGuard},
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 
 use bstr::BString;
 use cj_path_util::{
     path_util::AppendToPath,
-    temp_file::{unbuffered_temp_file_for, Permissions},
+    temp_file::{Permissions, unbuffered_temp_file_for},
 };
 pub use glob::Pattern;
-use maybe_expand_tilde::{let_path_expand_tilde, MaybeExpandTilde};
+use maybe_expand_tilde::{MaybeExpandTilde, let_path_expand_tilde};
 use nix::sys::signal::Signal::SIGPIPE;
 
 use crate::{
@@ -397,11 +397,15 @@ impl ScriptContext {
                 if acceptable_exit_codes.contains(&code) {
                     Ok(output)
                 } else {
-                    bail!("{prog:?} exited with code {code} after printing:\n{output}")
+                    bail!(
+                        "{prog:?} exited with code {code} after printing:\n{output}"
+                    )
                 }
             } else {
                 let signal = status.signal();
-                bail!("{prog:?} exited via signal {signal:?} after printing:\n{output}")
+                bail!(
+                    "{prog:?} exited via signal {signal:?} after printing:\n{output}"
+                )
             }
         }
     }
@@ -459,11 +463,15 @@ impl ScriptContext {
                 if acceptable_exit_codes.contains(&code) {
                     Ok((stdout, stderr))
                 } else {
-                    bail!("{prog:?} exited with code {code} after printing {stderr:?}")
+                    bail!(
+                        "{prog:?} exited with code {code} after printing {stderr:?}"
+                    )
                 }
             } else {
                 let signal = status.signal();
-                bail!("{prog:?} exited via signal {signal:?} after printing {stderr:?}")
+                bail!(
+                    "{prog:?} exited via signal {signal:?} after printing {stderr:?}"
+                )
             }
         }
     }

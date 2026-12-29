@@ -9,21 +9,21 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use chj_rustbin::{
     io::{
         close::Close,
         unix::file_pipe::file_pipe,
         write_all_vectored::{_write_all_vectored, io_slices_tot_size},
     },
-    util::thread::{spawnt, Joint, Stopper},
+    util::thread::{Joint, Stopper, spawnt},
 };
 use libc::kill;
 use nix::{
-    sys::signal::{sigaction, SaFlags, SigAction, SigHandler, SigSet, Signal},
+    sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction},
     unistd::{getpid, write},
 };
-use rand::{thread_rng, Rng};
+use rand::{Rng, thread_rng};
 
 fn garbage(start: &str, len: usize) -> Vec<u8> {
     let mut vec = Vec::from(start.as_bytes());

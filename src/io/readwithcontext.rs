@@ -1,7 +1,7 @@
 //! File handling utilities that make life simpler for the common
 //! case.
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::{
     fs::File,
     io::{BufRead, BufReader},

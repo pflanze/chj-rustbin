@@ -4,33 +4,33 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env::VarError;
 use std::ffi::{CStr, CString, OsStr, OsString};
-use std::io::{stderr, BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Write, stderr};
 use std::os::unix::io::{FromRawFd, RawFd};
 use std::os::unix::prelude::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::{env, writeln};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use bstr_parse::{BStrParse, FromBStr, ParseIntError};
 use chj_rustbin::path_from::{MoreFrom, MoreTryFrom};
 use chj_rustbin::util::ask_yn::ask_yn;
 use chj_rustbin::whichgit::git_working_dir;
 use libc::_exit;
 use nix::errno::Errno;
-use nix::fcntl::{open, OFlag};
+use nix::fcntl::{OFlag, open};
 use nix::sys::signal::Signal;
-use nix::sys::stat::{mode_t, Mode};
+use nix::sys::stat::{Mode, mode_t};
 // See note below
+#[allow(unused)] /* needed for older compilers */ use nix::NixPath;
 #[allow(deprecated)]
 use nix::sys::time::time_t;
-use nix::sys::wait::{wait, waitpid, WaitStatus};
-use nix::time::{clock_gettime, ClockId};
+use nix::sys::wait::{WaitStatus, wait, waitpid};
+use nix::time::{ClockId, clock_gettime};
 use nix::unistd::Pid;
 use nix::unistd::{
-    close, dup2, execvp, fork, getpid, getuid, pipe, read, setsid, write,
-    ForkResult,
+    ForkResult, close, dup2, execvp, fork, getpid, getuid, pipe, read, setsid,
+    write,
 };
-#[allow(unused)] /* needed for older compilers */ use nix::NixPath;
 use regex::Regex;
 use thiserror::Error;
 
@@ -108,10 +108,10 @@ fn waitpid_until_gone(pid: Pid) -> Result<Status> {
         let st = waitpid(pid, None)?;
         match st {
             WaitStatus::Exited(_pid, exitcode) => {
-                return Ok(Status::Normalexit(exitcode))
+                return Ok(Status::Normalexit(exitcode));
             }
             WaitStatus::Signaled(_pid, signal, _bool) => {
-                return Ok(Status::Signalexit(signal))
+                return Ok(Status::Signalexit(signal));
             }
             _ => {} // retry
         }
@@ -123,10 +123,10 @@ fn wait_until_gone() -> Result<(Pid, Status)> {
         let st = wait()?;
         match st {
             WaitStatus::Exited(pid, exitcode) => {
-                return Ok((pid, Status::Normalexit(exitcode)))
+                return Ok((pid, Status::Normalexit(exitcode)));
             }
             WaitStatus::Signaled(pid, signal, _bool) => {
-                return Ok((pid, Status::Signalexit(signal)))
+                return Ok((pid, Status::Signalexit(signal)));
             }
             _ => {} // retry
         }
@@ -315,8 +315,11 @@ fn verify_env() -> Result<()> {
         if got == expected {
             Ok(())
         } else {
-            bail!("expected XDG_RUNTIME_DIR env var, if set, to be {:?}, but got {:?}",
-                  expected, got)
+            bail!(
+                "expected XDG_RUNTIME_DIR env var, if set, to be {:?}, but got {:?}",
+                expected,
+                got
+            )
         }
     } else {
         Ok(())
@@ -876,11 +879,7 @@ fn main() -> Result<()> {
 
     let program_name = if actual_program_name == "e" {
         if let Some(s) = e_is.as_ref() {
-            if s.is_empty() {
-                actual_program_name
-            } else {
-                s
-            }
+            if s.is_empty() { actual_program_name } else { s }
         } else {
             actual_program_name
         }
@@ -897,7 +896,9 @@ fn main() -> Result<()> {
         b"vg" => (ProgramMode::VSCodium, false),
         b"f" => (ProgramMode::VSCodium, false),
         b"fw" => (ProgramMode::VSCodium, true),
-        _ => bail!("program called by unknown name {program_name:?}, path {program_path:?}")
+        _ => bail!(
+            "program called by unknown name {program_name:?}, path {program_path:?}"
+        ),
     };
 
     let f_suffices_re: Option<Regex> = if let Some(re) = get_env("F_SUFFICES")?
@@ -920,7 +921,8 @@ fn main() -> Result<()> {
         .as_slice()
     {
         [b"-h"] | [b"--help"] => {
-            eprintln!("Usage: {program_name} [path | path:line | path:line:col ]...\n\
+            eprintln!(
+                "Usage: {program_name} [path | path:line | path:line:col ]...\n\
                        \n \
                        The arguments can also be followed by ':' and some sorts of garbage,\n \
                        or surrounded by '---..' from copy-pastes from e.g. gitk.\n \
@@ -946,7 +948,8 @@ fn main() -> Result<()> {
                        files that match are passed to VSCodium.\n\
                        \n \
                        The two can be combined!\n\
-                       ");
+                       "
+            );
             return Ok(());
         }
         _ => (),
@@ -975,17 +978,21 @@ fn main() -> Result<()> {
                 } else if a == b"-nw" || a == b"-t" || a == b"--tty" {
                     opt_nw = true;
                 } else if a.starts_with(b"-") && !is_hr(a) {
-                    eprintln!("{program_name}: can't currently deal with options, falling \
+                    eprintln!(
+                        "{program_name}: can't currently deal with options, falling \
                            back to single emacsclient call (not opening \
-                           a separate frame per file)");
+                           a separate frame per file)"
+                    );
                     return Ok((args, false, opt_nw));
                 } else if a.starts_with(b"+") {
                     // XX todo: now that we support "path:123" style
                     // positions, either remove this or implement it too.
-                    eprintln!("{program_name}: can't currently deal with '+' style positions, falling \
+                    eprintln!(
+                        "{program_name}: can't currently deal with '+' style positions, falling \
                            back to single emacsclient call (not opening \
                            a separate frame per file); note that 'file:123' style positions \
-                           are supported.");
+                           are supported."
+                    );
                     return Ok((args, false, opt_nw));
                 } else if a.ends_with(b"~") {
                     // Simply always ignore such arguments (for now? But

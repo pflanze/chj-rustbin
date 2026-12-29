@@ -1,6 +1,6 @@
 use std::{env::home_dir, path::PathBuf};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use chj_rustbin::{gen_calendar::holidays::Holidays, mystring::MyString23};
 use chrono::{Datelike, Local, NaiveDate, Weekday};
 use cj_path_util::path_util::AppendToPath;

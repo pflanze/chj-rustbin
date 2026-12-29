@@ -21,11 +21,7 @@ where
 
 /// std::cmp::max doesn't work on floating point
 pub fn max_f64(a: f64, b: f64) -> f64 {
-    if a < b {
-        b
-    } else {
-        a
-    }
+    if a < b { b } else { a }
 }
 
 /// Comparison between two values with only partial ordering

@@ -3,14 +3,14 @@
 
 use std::{
     cell::UnsafeCell,
-    io::{stderr, StderrLock, Write},
+    io::{StderrLock, Write, stderr},
     os::unix::prelude::OsStrExt,
     ptr::null,
     sync::atomic::AtomicBool,
     time::SystemTime,
 };
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 
 pub static ACTIVE: AtomicBool = AtomicBool::new(false);
 

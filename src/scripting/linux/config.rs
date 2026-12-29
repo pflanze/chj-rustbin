@@ -2,7 +2,7 @@
 
 use std::{
     cmp::Ordering,
-    collections::{btree_map::Entry, BTreeMap},
+    collections::{BTreeMap, btree_map::Entry},
     fmt::Display,
     fs::File,
     io::{BufRead, BufReader, Read},
@@ -10,7 +10,7 @@ use std::{
     str::FromStr,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::mystring::MyString23;
 

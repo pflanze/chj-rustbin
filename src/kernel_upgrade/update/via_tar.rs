@@ -1,16 +1,16 @@
 use std::{cmp::Ordering, convert::Infallible};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use cj_path_util::{
     path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
 };
-use lazy_result::{forceresult, TryForce};
+use lazy_result::{TryForce, forceresult};
 
 use crate::{
     file_make::{MakeError, MakeErrorInfo},
     kernel_upgrade::{
         file_kind::{FileKind, FilePath},
-        get_hashes_and_patch::{apply_patch_xz, FileKindPatchXzChecked},
+        get_hashes_and_patch::{FileKindPatchXzChecked, apply_patch_xz},
         get_tar_and_unpack::{
             FileKindTarSignature, GetPossiblyCooledSignatureError,
             GetTarAndUnpack,
@@ -212,7 +212,7 @@ pub(super) fn update<'w>(
             Ok(v) => v,
             Err(e) => match &e {
                 MakeError::BuildAction(OrAnyhowError::Typed(IsCooling)) => {
-                    return Ok(())
+                    return Ok(());
                 }
                 _ => Err(e)?,
             },

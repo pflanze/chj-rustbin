@@ -5,8 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{anyhow, Context, Result};
-use chj_rustbin::util::thread::{spawnt, Joint};
+use anyhow::{Context, Result, anyhow};
+use chj_rustbin::util::thread::{Joint, spawnt};
 use clap::Parser;
 
 fn time<R>(mut proc: impl FnMut() -> R) -> (Duration, R) {

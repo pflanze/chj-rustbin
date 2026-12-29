@@ -1,7 +1,7 @@
 //! Operations on `Infos<T>` where `T` implements `trait
 //! ReleaseNameAndNumber`
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 
 use crate::debian_version::{
     infos::Infos,

@@ -10,7 +10,7 @@ use std::{
 };
 
 use anstyle::{AnsiColor, Color, Style};
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use log::debug;
 use rayon::{iter::ParallelIterator, prelude::ParallelBridge};
 
@@ -109,17 +109,9 @@ impl<P: RwxPosition> Display for Rwx<P> {
         f.write_char(if self.r() { 'r' } else { '-' })?;
         f.write_char(if self.w() { 'w' } else { '-' })?;
         let x_char = if self.x() {
-            if self.s_or_t() {
-                P::S_CHAR_SET
-            } else {
-                'x'
-            }
+            if self.s_or_t() { P::S_CHAR_SET } else { 'x' }
         } else {
-            if self.s_or_t() {
-                P::S_CHAR_UNSET
-            } else {
-                '-'
-            }
+            if self.s_or_t() { P::S_CHAR_UNSET } else { '-' }
         };
         f.write_char(x_char)?;
         Ok(())

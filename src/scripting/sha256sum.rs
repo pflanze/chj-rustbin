@@ -1,6 +1,6 @@
 use std::{fmt::Display, path::Path};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use bstr::{BString, ByteSlice};
 
 use crate::{script_tools::ScriptContext, text::parseutil::parse_hex_digit};
@@ -52,7 +52,9 @@ impl ScriptContext {
         if let Some((hash, _rest)) = out.split_once_str(b" ") {
             Sha256Hash::from_bstring(BString::from(hash))
         } else {
-            bail!("sha256sum has not returned a splittable output, but {out:?} (stderr: {err:?})")
+            bail!(
+                "sha256sum has not returned a splittable output, but {out:?} (stderr: {err:?})"
+            )
         }
     }
 }

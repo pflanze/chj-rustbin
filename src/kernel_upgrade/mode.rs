@@ -11,7 +11,7 @@
 
 use std::{fmt::Display, path::PathBuf, time::Duration};
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use nix::unistd::Uid;
 
 use crate::{

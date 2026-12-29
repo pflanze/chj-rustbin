@@ -1,7 +1,7 @@
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
 };
@@ -35,7 +35,9 @@ impl<T: Send + 'static> Joint<T> for JoinHandle<T> {
             let r: Result<Box<anyhow::Error>, _> = e.downcast();
             let e = match r {
                 Ok(v) => {
-                    return anyhow!("thread panicked with anyhow::Error: {v:#}")
+                    return anyhow!(
+                        "thread panicked with anyhow::Error: {v:#}"
+                    );
                 }
                 Err(e) => e,
             };

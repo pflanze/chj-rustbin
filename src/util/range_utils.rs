@@ -20,7 +20,9 @@ mod tests {
     fn t(a: RangeInclusive<u16>, b: RangeInclusive<u16>, r: bool) {
         let actual = a.range_overlaps(&b);
         if actual != r {
-            panic!("{a:?} .range_overlaps( {b:?} ) yields {actual}, but expected {r}")
+            panic!(
+                "{a:?} .range_overlaps( {b:?} ) yields {actual}, but expected {r}"
+            )
         }
     }
 

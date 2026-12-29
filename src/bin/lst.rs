@@ -2,7 +2,7 @@ use std::{
     borrow::Borrow,
     cmp::Ordering,
     ffi::OsString,
-    io::{stdin, stdout, BufWriter, IoSlice},
+    io::{BufWriter, IoSlice, stdin, stdout},
     marker::PhantomData,
     ops::BitXor,
     os::unix::prelude::OsStrExt,
@@ -13,13 +13,13 @@ use std::{
 };
 
 use anstyle::{AnsiColor, Color, Style};
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use bstr::{BStr, ByteSlice};
 use chrono::{DateTime, Datelike, Local, Timelike};
 use clap_with_warnings::clap_with_warnings;
 use internal_iterator::InternalIterator;
 use log::info;
-use rand::{rngs::ThreadRng, Rng};
+use rand::{Rng, rngs::ThreadRng};
 use rayon::{
     iter::{IntoParallelIterator, ParallelBridge},
     prelude::ParallelIterator,
@@ -34,8 +34,8 @@ use chj_rustbin::{
     efficient_regex::EfficientRegex,
     file_location,
     grep::{
-        file_contents, split3_line_range, ContentsWithMatchRange,
-        ContextLineKind,
+        ContentsWithMatchRange, ContextLineKind, file_contents,
+        split3_line_range,
     },
     io::{
         unix::unix_file_type::UnixFileTypeMask, unix_gr::GrInfoCache,
@@ -52,7 +52,7 @@ use chj_rustbin::{
             GetItems, GetItemsIgnore, GetItemsInfo, Item, UnixFileType,
         },
         possibly_segmented_path::PossiblySegmentedPath,
-        segmented_path::{tmp_path_buffer, SegmentedPath},
+        segmented_path::{SegmentedPath, tmp_path_buffer},
     },
     merge_trait::Merge,
     probe,
@@ -81,7 +81,9 @@ impl FromStr for ColorMode {
             "always" => Ok(Self::Always),
             "never" => Ok(Self::Never),
             "auto" => Ok(Self::Auto),
-            _=> bail!("invalid string {s:?} for color mode, expecting always|never|auto")
+            _ => bail!(
+                "invalid string {s:?} for color mode, expecting always|never|auto"
+            ),
         }
     }
 }
@@ -428,7 +430,9 @@ fn parse_processing_commands(
                     "expecting number argument after processing command {cmd_str:?}, \
                      got {arg_str:?}"))?)
             } else {
-                bail!("missing number argument after processing command {cmd_str:?}")
+                bail!(
+                    "missing number argument after processing command {cmd_str:?}"
+                )
             }
         };
         let parse_range = |i: &mut usize| -> Result<IntRange> {
@@ -439,7 +443,9 @@ fn parse_processing_commands(
                     "expecting number/range argument after processing command {cmd_str:?}, \
                      got {arg_str:?}"))?)
             } else {
-                bail!("missing number argument after processing command {cmd_str:?}")
+                bail!(
+                    "missing number argument after processing command {cmd_str:?}"
+                )
             }
         };
         let parse_filter = |i: &mut usize| -> Result<ProcessingCommand> {
@@ -496,7 +502,8 @@ fn parse_processing_commands(
                      g: global search--report all the matches, not just the first (best used with `--pos`); conflicts with `!`;\n    \
                      ~: invert the regular expression match (equivalent to '!' in the case of `file-grep`);\n    \
                      i: case-insensitive search.\n  \
-                     <regex>: regular expression to match per line (for `line-grep`) or on the whole file (`file-grep`)")
+                     <regex>: regular expression to match per line (for `line-grep`) or on the whole file (`file-grep`)"
+                )
             };
 
             let mut get_arg = |missing: &str| -> Result<&str> {
@@ -516,14 +523,15 @@ fn parse_processing_commands(
             let mut invert_lines = false;
             let mut insensitive = false;
             for c in options.chars() {
-                match c  {
+                match c {
                     '!' => invert = true.bitxor(invert),
                     '~' => invert_lines = true.bitxor(invert_lines),
                     'g' => global = true.bitxor(global),
-                    'i'  => insensitive = true.bitxor(insensitive),
+                    'i' => insensitive = true.bitxor(insensitive),
                     _ => bail!(
                         "invalid option character {c:?} in options {options:?} after `{cmd_name}`.\n{}",
-                        help())
+                        help()
+                    ),
                 }
             }
 
@@ -653,7 +661,7 @@ fn optimize_processing_commands(
 mod tests {
     use super::*;
     use chj_rustbin::lst::get_items::EssentialMetadata;
-    use rand::{thread_rng, Rng};
+    use rand::{Rng, thread_rng};
     use rayon::{iter::IntoParallelIterator, slice::ParallelSliceMut};
     use std::{ffi::OsStr, path::Path, time::Duration};
 
@@ -777,7 +785,7 @@ mod tests {
                             5 => ProcessingCommand::Reverse,
                             6 => ProcessingCommand::Filter {
                                 invert: rng.gen_bool(0.5),
-                                file_types: rng.gen(),
+                                file_types: rng.r#gen(),
                             },
                             // These just cost expensive file path accesses
                             // 7 => ProcessingCommand::LineGrep {
@@ -1559,14 +1567,10 @@ struct MiniItem<
 }
 
 impl<
-        'i,
-        'region: 'i,
-        P: PossiblySegmentedPath<'region, InlineLst>
-            + Copy
-            + Sync
-            + Send
-            + 'region,
-    > MiniItem<'i, 'region, P>
+    'i,
+    'region: 'i,
+    P: PossiblySegmentedPath<'region, InlineLst> + Copy + Sync + Send + 'region,
+> MiniItem<'i, 'region, P>
 {
     fn set_content_match(
         &self,
@@ -1579,14 +1583,10 @@ impl<
 }
 
 impl<
-        'i,
-        'region: 'i,
-        P: PossiblySegmentedPath<'region, InlineLst>
-            + Copy
-            + Sync
-            + Send
-            + 'region,
-    > From<&'i Item<'region, P, InlineLst>> for MiniItem<'i, 'region, P>
+    'i,
+    'region: 'i,
+    P: PossiblySegmentedPath<'region, InlineLst> + Copy + Sync + Send + 'region,
+> From<&'i Item<'region, P, InlineLst>> for MiniItem<'i, 'region, P>
 {
     fn from(item: &'i Item<'region, P, InlineLst>) -> Self {
         MiniItem {

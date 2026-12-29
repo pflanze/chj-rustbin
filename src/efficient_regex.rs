@@ -6,7 +6,7 @@ use std::{
 };
 
 use log::{debug, info};
-use regex::{bytes, Regex, RegexBuilder};
+use regex::{Regex, RegexBuilder, bytes};
 
 #[derive(Debug)]
 pub enum EfficientRegex {
@@ -93,7 +93,7 @@ impl EfficientRegex {
                 1 => {
                     return Some(EfficientRegex::FastMatch(
                         *fast.iter().next().expect("checked above"),
-                    ))
+                    ));
                 }
                 2 => {
                     if fast.contains(&FastMatch::Backup)

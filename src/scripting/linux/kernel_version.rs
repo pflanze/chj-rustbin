@@ -8,7 +8,7 @@ use std::{
     str::FromStr,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use bstr::ByteSlice;
 use cj_path_util::path_util::AppendToPath;
 
@@ -217,13 +217,17 @@ impl KernelVersion {
 
     pub fn sublevels(&self, other: &Self) -> Result<(u16, u16)> {
         if self.version != other.version {
-            bail!("major version fields are not equal, {} vs. {} (in {self} vs. {other})",
-                  self.version, other.version
+            bail!(
+                "major version fields are not equal, {} vs. {} (in {self} vs. {other})",
+                self.version,
+                other.version
             )
         }
         if self.patchlevel != other.patchlevel {
-            bail!("patchlevel fields are not equal, {} vs. {} (in {self} vs. {other})",
-                  self.patchlevel, other.patchlevel
+            bail!(
+                "patchlevel fields are not equal, {} vs. {} (in {self} vs. {other})",
+                self.patchlevel,
+                other.patchlevel
             )
         }
         if self.extraversion.is_some() {

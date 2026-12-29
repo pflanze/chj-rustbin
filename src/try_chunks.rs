@@ -50,10 +50,6 @@ impl<T, E, I: Iterator<Item = Result<T, E>>> Iterator for TryChunks<T, E, I> {
                 break;
             }
         }
-        if vs.is_empty() {
-            None
-        } else {
-            Some(vs)
-        }
+        if vs.is_empty() { None } else { Some(vs) }
     }
 }

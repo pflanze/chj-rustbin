@@ -15,10 +15,10 @@ use crate::{
     by_tmp_ref_iterator::ByTmpRefIterator,
     contents::Contents,
     lines_by_tmp_ref::{
-        trim_line_terminator, ContentLinesByTmpRef, ReadLinesByTmpRef,
+        ContentLinesByTmpRef, ReadLinesByTmpRef, trim_line_terminator,
     },
     non_zero_utils::NonZeroUtils,
-    position::{Position128, Position64},
+    position::{Position64, Position128},
     range::{range_add, range_within},
     syntax::{self, ContentWithPosition, Syntax},
     text::bstr_parseutil::find_byte_position,
@@ -599,7 +599,7 @@ pub fn file_contents(
 
 #[cfg(test)]
 mod tests {
-    use bstr::{ByteSlice, B};
+    use bstr::{B, ByteSlice};
 
     use crate::text::bstr_parseutil::starts_with_word;
 

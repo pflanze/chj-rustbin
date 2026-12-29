@@ -11,7 +11,7 @@
 
 use std::{fs::rename, path::Path};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 
 pub fn rename_with_context(from: &Path, to: &Path) -> Result<()> {
     rename(from, to).with_context(|| anyhow!("renaming {from:?} to {to:?}"))

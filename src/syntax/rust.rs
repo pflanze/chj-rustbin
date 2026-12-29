@@ -1,8 +1,8 @@
 use ref_cons_list::List;
 
 use crate::syntax::{
-    standard_skip_string_like, ContentWithPosition, IsWordChar, NestContext,
-    SubKind, Syntax, SyntaxError, SyntaxKind, SUB_KIND_NONE,
+    ContentWithPosition, IsWordChar, NestContext, SUB_KIND_NONE, SubKind,
+    Syntax, SyntaxError, SyntaxKind, standard_skip_string_like,
 };
 
 pub struct Rust;
@@ -206,7 +206,7 @@ impl Syntax for Rust {
                         return Ok(ContentWithPosition {
                             content,
                             position: position + 2,
-                        })
+                        });
                     }
                     _ => (),
                 },

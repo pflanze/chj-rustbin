@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use cj_path_util::{
     path_util::AppendToPath, temp_file::unbuffered_temp_file_for,
 };
@@ -23,9 +23,9 @@ use crate::{
     def_file_kind, def_file_kind_with_suffix,
     easy_webget::{EasyWebget, GetToFileError},
     file_make::{
+        MakeError,
         min_age::WithMinAge,
         target_info::{Ageing, WithAgeing},
-        MakeError,
     },
     gpg::{Gpg, GpgKeyRef},
     io::{unix::sync_fs::SyncFsHandle, with_context::rename_with_context},

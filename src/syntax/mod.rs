@@ -6,7 +6,7 @@ use std::{
 };
 
 use bstr::BStr;
-use ref_cons_list::{cons, List};
+use ref_cons_list::{List, cons};
 
 use crate::bstr;
 
@@ -170,7 +170,10 @@ impl Display for NestContext {
             syntax_kind,
             start_position,
         } = self;
-        write!(f, "NestContext {{ syntax_kind: {syntax_kind}, start_position: {start_position} }}")
+        write!(
+            f,
+            "NestContext {{ syntax_kind: {syntax_kind}, start_position: {start_position} }}"
+        )
     }
 }
 

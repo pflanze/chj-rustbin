@@ -20,11 +20,8 @@ into-cow-path = { path = "libs/into-cow-path" }
 maybe-expand-tilde = { path = "libs/maybe-expand-tilde" }
 lazy-result = { path = "libs/lazy-result" }
 
-#clap-with-warnings = { path = "../clap-with-warnings/clap-with-warnings" }
-# removed for Debian bookworm:
-#clap-with-warnings = "0.1.1"
-
 # External
+clap-with-warnings = "0.1.1"
 cj-path-util = { version = "0.5.0", features = ["unix"] }
 clap = { version = "3", features = ["derive"] }
 anyhow = { version = "1.0", features = ["backtrace"] }

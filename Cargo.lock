@@ -150,6 +150,7 @@ dependencies = [
  "chrono",
  "cj-path-util",
  "clap",
+ "clap-with-warnings",
  "dashmap",
  "derive_more",
  "enumn",
@@ -230,6 +231,17 @@ dependencies = [
  "strsim",
  "termcolor",
  "textwrap",
+]
+
+[[package]]
+name = "clap-with-warnings"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f7f85bde084183464793795b2e2a4719d8a3e0ef9a0cb4f3c6829d81cfde0520"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.100",
 ]
 
 [[package]]

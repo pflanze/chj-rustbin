@@ -83,8 +83,7 @@ mod tests {
         }
 
         fn t(f: fn(&CStr) -> bool, s: &str, expected: bool) {
-            // "implementation of `std::fmt::Debug` is not general enough" on Debian bookworm
-            // eprintln!("{f:?} {s:} {expected:?}");
+            eprintln!("{f:?} {s:} {expected:?}");
             assert_eq!(f(&CString::new(s).unwrap()), expected);
         }
         t(path_is_dir, ".", true);

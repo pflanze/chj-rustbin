@@ -233,16 +233,30 @@ mod tests {
         let ts = durations.map(|d| UNIX_EPOCH.checked_add(d).unwrap());
         assert!(ts.iter().is_sorted());
         assert!(!ts.iter().rev().is_sorted());
-        let ts = ts.map(|t| SmallSystemTime9::try_from(t).unwrap());
-        assert!(ts.iter().is_sorted());
-        assert!(!ts.iter().rev().is_sorted());
+        {
+            let ts = ts.map(|t| SmallSystemTime9::try_from(t).unwrap());
+            assert!(ts.iter().is_sorted());
+            assert!(!ts.iter().rev().is_sorted());
+        }
+        {
+            let ts = ts.map(|t| SmallSystemTime::try_from(t).unwrap());
+            assert!(ts.iter().is_sorted());
+            assert!(!ts.iter().rev().is_sorted());
+        }
 
         let ts = durations.map(|d| UNIX_EPOCH.checked_sub(d).unwrap());
         assert!(!ts.iter().is_sorted());
         assert!(ts.iter().rev().is_sorted());
-        let ts = ts.map(|t| SmallSystemTime9::try_from(t).unwrap());
-        assert!(!ts.iter().is_sorted());
-        assert!(ts.iter().rev().is_sorted());
+        {
+            let ts = ts.map(|t| SmallSystemTime9::try_from(t).unwrap());
+            assert!(!ts.iter().is_sorted());
+            assert!(ts.iter().rev().is_sorted());
+        }
+        {
+            let ts = ts.map(|t| SmallSystemTime::try_from(t).unwrap());
+            assert!(!ts.iter().is_sorted());
+            assert!(ts.iter().rev().is_sorted());
+        }
 
         Ok(())
     }

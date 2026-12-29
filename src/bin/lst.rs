@@ -61,7 +61,7 @@ use chj_rustbin::{
         bstr_parseutil::starts_with_word,
         yattable::{Widths, YatTable},
     },
-    time::{age_at::AgeAt, small_system_time::SmallSystemTime9},
+    time::{age_at::AgeAt, small_system_time::SmallSystemTime},
 };
 
 const MIN_OUT_SLICE_LEN: usize = 500000;
@@ -695,7 +695,7 @@ mod tests {
                 Item::new(
                     path,
                     EssentialMetadata {
-                        mtime: mtime.try_into().unwrap(),
+                        mtime: mtime.into(),
                         size: 0,
                         mode: 0.into(),
                         uid: 0.into(),
@@ -1543,7 +1543,7 @@ struct MiniItem<
     'region: 'i,
     P: PossiblySegmentedPath<'region, InlineLst> + Copy + Sync + Send + 'region,
 > {
-    mtime: SmallSystemTime9,
+    mtime: SmallSystemTime,
     file_type_mask: UnixFileTypeMask,
     path: P,
     // Bummer about costly double Arc (another is inside
@@ -1604,7 +1604,7 @@ fn t_sizeof_mini_item() {
     use std::mem::size_of;
 
     // But now using:
-    assert_eq!(size_of::<SmallSystemTime9>(), 9);
+    assert_eq!(size_of::<SmallSystemTime>(), 12);
     assert_eq!(size_of::<UnixFileTypeMask>(), 1);
     assert_eq!(size_of::<&SegmentedPath>(), 8);
     assert_eq!(size_of::<Option<Arc<ContentsWithMatchRange>>>(), 8);

@@ -27,7 +27,7 @@ use crate::{
     },
     path_file_kind::{FileKind, ToFileKind},
     shared_regions::SharedRegions,
-    time::{age_at::AgeAt, small_system_time::SmallSystemTime9},
+    time::{age_at::AgeAt, small_system_time::SmallSystemTime},
     try_chunks::TryChunksOp,
 };
 
@@ -207,7 +207,7 @@ impl RDev {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EssentialMetadata {
-    pub mtime: SmallSystemTime9,
+    pub mtime: SmallSystemTime,
     pub size: u64,
     pub mode: Mode,
     pub uid: Uid,
@@ -229,9 +229,7 @@ impl EssentialMetadata {
             None
         };
         Ok(EssentialMetadata {
-            // XX `try_into` introduces a potential error here!
-            // Perhaps saturate instead? Or box the original?
-            mtime: s.modified()?.try_into()?,
+            mtime: s.modified()?.into(),
             size: s.size(),
             mode,
             uid: s.uid().into(),
@@ -346,8 +344,8 @@ fn t_sizes() {
     assert_eq!(size_of::<Gid>(), 4);
     assert_eq!(size_of::<FileKind>(), 1);
 
-    assert_eq!(size_of::<EssentialMetadata>(), 56);
-    assert_eq!(size_of::<Item<&Path, ()>>(), 96);
+    assert_eq!(size_of::<EssentialMetadata>(), 64);
+    assert_eq!(size_of::<Item<&Path, ()>>(), 104);
 }
 
 impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>
@@ -437,7 +435,7 @@ impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>
         }
     }
 
-    pub fn mtime(&self) -> SmallSystemTime9 {
+    pub fn mtime(&self) -> SmallSystemTime {
         self.metadata.mtime
     }
 

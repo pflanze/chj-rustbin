@@ -23,6 +23,8 @@ lazy-result = { path = "libs/lazy-result" }
 # External
 clap-with-warnings = "0.1.1"
 cj-path-util = { version = "0.5.0", features = ["unix"] }
+frugalnum = "0.2.0"
+
 clap = { version = "3", features = ["derive"] }
 anyhow = { version = "1.0", features = ["backtrace"] }
 log = "0.4.8"

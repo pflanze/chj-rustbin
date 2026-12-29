@@ -158,6 +158,7 @@ dependencies = [
  "external-webget",
  "fancy-duration",
  "filetime",
+ "frugalnum",
  "genawaiter",
  "getrandom",
  "glob",
@@ -485,6 +486,16 @@ dependencies = [
  "libc",
  "redox_syscall 0.2.16",
  "windows-sys 0.48.0",
+]
+
+[[package]]
+name = "frugalnum"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef8c07b57fdd35d9cf1342f71c68a89ee8bd692af028b84a49c8afb44fd7ea3e"
+dependencies = [
+ "num-traits",
+ "thiserror 1.0.37",
 ]
 
 [[package]]

@@ -27,7 +27,7 @@ use crate::{
     },
     path_file_kind::{FileKind, ToFileKind},
     shared_regions::SharedRegions,
-    time::age_at::AgeAt,
+    time::{age_at::AgeAt, small_system_time::SmallSystemTime},
     try_chunks::TryChunksOp,
 };
 
@@ -207,7 +207,7 @@ impl RDev {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EssentialMetadata {
-    pub mtime: SystemTime,
+    pub mtime: SmallSystemTime,
     pub size: u64,
     pub mode: Mode,
     pub uid: Uid,
@@ -229,7 +229,9 @@ impl EssentialMetadata {
             None
         };
         Ok(EssentialMetadata {
-            mtime: s.modified()?,
+            // XX `try_into` introduces a potential error here!
+            // Perhaps saturate instead? Or box the original?
+            mtime: s.modified()?.try_into()?,
             size: s.size(),
             mode,
             uid: s.uid().into(),
@@ -344,10 +346,8 @@ fn t_sizes() {
     assert_eq!(size_of::<Gid>(), 4);
     assert_eq!(size_of::<FileKind>(), 1);
 
-    assert_eq!(size_of::<EssentialMetadata>(), 64);
-    // 16+64+8+64=152, actually 160 when flat; 104 when boxing
-    // link_target metadata
-    assert_eq!(size_of::<Item<&Path, ()>>(), 104);
+    assert_eq!(size_of::<EssentialMetadata>(), 56);
+    assert_eq!(size_of::<Item<&Path, ()>>(), 96);
 }
 
 impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>
@@ -437,8 +437,12 @@ impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>
         }
     }
 
-    pub fn mtime(&self) -> SystemTime {
+    pub fn mtime(&self) -> SmallSystemTime {
         self.metadata.mtime
+    }
+
+    pub fn mtime_system_time(&self) -> SystemTime {
+        self.metadata.mtime.into()
     }
 
     // fn age_secs_at(&self, now: SystemTime) -> Result<u64> {
@@ -446,7 +450,7 @@ impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>
     // }
 
     pub fn age_days_at(&self, now: SystemTime) -> Result<u64> {
-        self.mtime().age_days_at(now)
+        self.mtime_system_time().age_days_at(now)
     }
 }
 

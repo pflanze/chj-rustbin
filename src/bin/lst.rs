@@ -61,7 +61,7 @@ use chj_rustbin::{
         bstr_parseutil::starts_with_word,
         yattable::{Widths, YatTable},
     },
-    time::age_at::AgeAt,
+    time::{age_at::AgeAt, small_system_time::SmallSystemTime},
 };
 
 const MIN_OUT_SLICE_LEN: usize = 500000;
@@ -695,7 +695,7 @@ mod tests {
                 Item::new(
                     path,
                     EssentialMetadata {
-                        mtime,
+                        mtime: mtime.try_into().unwrap(),
                         size: 0,
                         mode: 0.into(),
                         uid: 0.into(),
@@ -1003,7 +1003,9 @@ fn run_processing_commands<
                                 if show_files_from_future {
                                     true
                                 } else {
-                                    match now.age_days_at(item.mtime) {
+                                    match now
+                                        .age_days_at(item.mtime.system_time())
+                                    {
                                         Ok(0) => f(0),
                                         _ => false,
                                     }
@@ -1210,7 +1212,7 @@ impl TableFromItems {
             } else {
                 row.add_cell_fmt(format_args!("{size}"));
             }
-            let t: DateTime<Local> = metadata.mtime.into();
+            let t: DateTime<Local> = metadata.mtime.system_time().into();
             let (year, month, day, hour, minute) =
                 (t.year(), t.month(), t.day(), t.hour(), t.minute());
             row.add_cell_fmt(format_args!(
@@ -1541,7 +1543,7 @@ struct MiniItem<
     'region: 'i,
     P: PossiblySegmentedPath<'region, InlineLst> + Copy + Sync + Send + 'region,
 > {
-    mtime: SystemTime,
+    mtime: SmallSystemTime,
     file_type_mask: UnixFileTypeMask,
     path: P,
     // Bummer about costly double Arc (another is inside
@@ -1601,18 +1603,16 @@ impl<
 fn t_sizeof_mini_item() {
     use std::mem::size_of;
 
-    // There would be room for a 1.5x space optimization if millisec
-    // precision were enough: replace SystemTime with a 7 byte time
-    // and combine with UnixFileTypeMask
-    assert_eq!(size_of::<SystemTime>(), 16);
+    // But now using:
+    assert_eq!(size_of::<SmallSystemTime>(), 9);
     assert_eq!(size_of::<UnixFileTypeMask>(), 1);
     assert_eq!(size_of::<&SegmentedPath>(), 8);
     assert_eq!(size_of::<Option<Arc<ContentsWithMatchRange>>>(), 8);
     // plus another normal reference, giving:
-    assert_eq!(16 + 8 + 8 + 8 + 8, 48);
+    assert_eq!(16 + 8 + 8 + 8, 40);
 
-    assert_eq!(size_of::<MiniItem<&SegmentedPath>>(), 48);
-    assert_eq!(size_of::<[MiniItem<&SegmentedPath>; 10]>(), 480);
+    assert_eq!(size_of::<MiniItem<&SegmentedPath>>(), 40);
+    assert_eq!(size_of::<[MiniItem<&SegmentedPath>; 10]>(), 400);
 }
 
 fn main_cont<'region, P>(

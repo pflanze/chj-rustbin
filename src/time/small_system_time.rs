@@ -61,15 +61,11 @@ impl SmallSystemTime {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum SmallSystemTimeError {
-    #[error("date out of range")]
-    RangeError,
-    #[error("{0}")]
-    TryFromIntError(#[from] std::num::TryFromIntError),
-}
+#[error("date out of range")]
+pub struct DateOutOfRangeError;
 
 impl TryFrom<SystemTime> for SmallSystemTime {
-    type Error = SmallSystemTimeError;
+    type Error = DateOutOfRangeError;
 
     fn try_from(value: SystemTime) -> Result<Self, Self::Error> {
         // Sadly, there's no direct access to the `Timespec.tv_sec`
@@ -77,27 +73,29 @@ impl TryFrom<SystemTime> for SmallSystemTime {
         match value.duration_since(SystemTime::UNIX_EPOCH) {
             Ok(d) => {
                 let secs: u64 = d.as_secs();
-                let secs: i64 = secs.try_into()?;
+                let secs: i64 = secs.try_into().expect(
+                    "always fits since the duration was calculated from an i64 value");
                 let tv_nsec = d.subsec_nanos();
-                let tv_sec = i40::from_i64(secs)
-                    .ok_or(SmallSystemTimeError::RangeError)?;
+                let tv_sec = i40::from_i64(secs).ok_or(DateOutOfRangeError)?;
                 Ok(Self { tv_sec, tv_nsec })
             }
             Err(e) => {
                 let d = e.duration();
                 let secs: u64 = d.as_secs();
-                let secs: i64 = secs.try_into()?;
+                let secs: i64 = secs.try_into().expect(
+                    "always fits since the duration was calculated from an i64 value");
                 let nanos: u32 = d.subsec_nanos();
 
                 let (secs, tv_nsec): (i64, u32) = (
-                    secs.checked_add(1)
-                        .ok_or(SmallSystemTimeError::RangeError)?
-                        .checked_neg()
-                        .ok_or(SmallSystemTimeError::RangeError)?,
+                    secs.checked_neg()
+                        .expect("always fits since always coming from positive")
+                        .checked_sub(1)
+                        .expect(
+                            "always fits since always coming from positive",
+                        ),
                     1_000_000_000 - nanos,
                 );
-                let tv_sec = i40::from_i64(secs)
-                    .ok_or(SmallSystemTimeError::RangeError)?;
+                let tv_sec = i40::from_i64(secs).ok_or(DateOutOfRangeError)?;
                 Ok(Self { tv_sec, tv_nsec })
             }
         }
@@ -125,7 +123,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn t_() -> Result<(), SmallSystemTimeError> {
+    fn t_() -> Result<(), DateOutOfRangeError> {
         let durations = [
             // In strictly increasing order!
             Duration::new(0, 0),

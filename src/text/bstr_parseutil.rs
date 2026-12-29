@@ -2,10 +2,9 @@ use bstr::BStr;
 
 #[macro_export]
 macro_rules! bstr {
-    { $bchar:expr } => { {
-        use bstr::ByteSlice;
-        bstr::B(&[ $bchar ]).as_bstr()
-    } }
+    { $bchar:expr } => {
+        bstr::ByteSlice::as_bstr(bstr::B(&[ $bchar ]))
+    }
 }
 
 pub fn is_ascii_word(c: u8) -> bool {

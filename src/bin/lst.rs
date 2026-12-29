@@ -1320,10 +1320,14 @@ fn main() -> Result<()> {
     }
 
     if opt.verbose {
-        std::env::set_var("RUST_LOG", "info");
+        unsafe {
+            std::env::set_var("RUST_LOG", "info");
+        }
     }
     if opt.debug {
-        std::env::set_var("RUST_LOG", "trace");
+        unsafe {
+            std::env::set_var("RUST_LOG", "trace");
+        }
     }
     env_logger::init();
 

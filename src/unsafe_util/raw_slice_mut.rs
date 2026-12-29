@@ -39,7 +39,7 @@ impl RawSliceMut {
     #[allow(clippy::wrong_self_convention)]
     pub unsafe fn to_slice_mut<'t>(self) -> &'t mut [u8] {
         let Self { data, len } = self;
-        from_raw_parts_mut(data, len)
+        unsafe { from_raw_parts_mut(data, len) }
     }
 
     pub fn aligned<const ALIGN: usize>(self) -> Option<Self> {

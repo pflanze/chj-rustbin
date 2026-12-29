@@ -167,7 +167,7 @@ fn xwaitpid_until_gone(pid: Pid, cmd: &[CString]) -> Result<()> {
 //  - and we're not (consciously) touching any other mutexes in the children.
 //
 unsafe fn easy_fork() -> Result<Option<Pid>> {
-    match fork()? {
+    match unsafe { fork() }? {
         ForkResult::Parent { child, .. } => Ok(Some(child)),
         ForkResult::Child => Ok(None),
     }
@@ -1075,7 +1075,9 @@ fn main() -> Result<()> {
     if env::var_os("ALTERNATE_EDITOR").is_none() {
         // Make sure emacsclient will not try to exec the file
         // argument (from PATH)! (Genuine bug?)
-        env::set_var("ALTERNATE_EDITOR", "/usr/bin/false");
+        unsafe {
+            env::set_var("ALTERNATE_EDITOR", "/usr/bin/false");
+        }
     }
 
     if files_or_args.len() > 8 {

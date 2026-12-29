@@ -147,7 +147,9 @@ fn main() -> Result<()> {
 
     let debug = opt.debug;
     if debug > 0 {
-        env::set_var("RUST_LOG", "trace");
+        unsafe {
+            env::set_var("RUST_LOG", "trace");
+        }
     }
     env_logger::init();
 

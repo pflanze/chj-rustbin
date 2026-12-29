@@ -113,7 +113,9 @@ fn main() -> Result<()> {
     } = Opts::from_args();
 
     if verbose {
-        std::env::set_var("RUST_LOG", "info");
+        unsafe {
+            std::env::set_var("RUST_LOG", "info");
+        }
     }
     env_logger::init();
 

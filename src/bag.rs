@@ -239,7 +239,7 @@ impl<T> Bag<T> {
                 return;
             }
             Bag::Leaf(_) => (),
-            Bag::LeafVec(ref mut items) => {
+            Bag::LeafVec(items) => {
                 items.push(val);
                 return;
             }

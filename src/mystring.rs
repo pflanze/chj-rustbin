@@ -104,13 +104,13 @@ impl<const MAX_INLINE: usize> MyString<MAX_INLINE> {
     /// Only defined if `self.discriminator == DISCRIMINATOR_BOXED`
     #[inline]
     unsafe fn boxed(&self) -> &Arc<str> {
-        &self.storage.aligned().boxed
+        unsafe { &self.storage.aligned().boxed }
     }
 
     /// Only defined if `self.discriminator == DISCRIMINATOR_BOXED`
     #[inline]
     unsafe fn boxed_mut(&mut self) -> &mut ManuallyDrop<Arc<str>> {
-        &mut self.storage.aligned_mut().boxed
+        unsafe { &mut self.storage.aligned_mut().boxed }
     }
 
     /// Give access to the stored `Arc<str>` if that's how the string

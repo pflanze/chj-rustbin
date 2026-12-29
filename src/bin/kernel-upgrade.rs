@@ -717,10 +717,14 @@ fn main() -> Result<()> {
     let processed_opts = ProcessedOpts::try_from(opts)?;
 
     if processed_opts.verbose {
-        std::env::set_var("RUST_LOG", "info");
+        unsafe {
+            std::env::set_var("RUST_LOG", "info");
+        }
     }
     if processed_opts.debug {
-        std::env::set_var("RUST_LOG", "trace");
+        unsafe {
+            std::env::set_var("RUST_LOG", "trace");
+        }
     }
     env_logger::init();
     debug!("debugging is enabled");

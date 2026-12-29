@@ -692,9 +692,9 @@ mod tests {
                 let mtime = now
                     .checked_sub(Duration::from_secs(ago_seconds))
                     .expect("always OK");
-                Item {
+                Item::new(
                     path,
-                    metadata: EssentialMetadata {
+                    EssentialMetadata {
                         mtime,
                         size: 0,
                         mode: 0.into(),
@@ -704,9 +704,8 @@ mod tests {
                         device: None,
                         file_kind: None,
                     },
-                    link_target: None,
-                    _phantom: std::marker::PhantomData,
-                }
+                    None,
+                )
             })
             .collect();
         let mut mini_items: Vec<_> = items.iter().map(MiniItem::from).collect();

@@ -329,9 +329,8 @@ pub struct Item<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE> {
     pub metadata: EssentialMetadata,
     /// Metadata for the path if there was no error getting it
     pub link_target: Option<(Box<Path>, Option<Box<EssentialMetadata>>)>,
-    // XX wanted to keep this field private to make it impossible to
-    // create?
-    pub _phantom: PhantomData<fn() -> &'region INLINE>,
+    // keep this field private to make it impossible to create
+    _phantom: PhantomData<fn() -> &'region INLINE>,
 }
 
 #[test]
@@ -354,6 +353,19 @@ fn t_sizes() {
 impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>
     Item<'region, P, INLINE>
 {
+    pub fn new(
+        path: P,
+        metadata: EssentialMetadata,
+        link_target: Option<(Box<Path>, Option<Box<EssentialMetadata>>)>,
+    ) -> Self {
+        Item {
+            path,
+            metadata,
+            link_target,
+            _phantom: PhantomData,
+        }
+    }
+
     /// `get_path` is only evaluated when `metadata.is_link()`
     ///
     /// XX: when does this fail with an error? And when does it return None?

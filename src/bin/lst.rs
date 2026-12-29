@@ -1883,7 +1883,7 @@ fn print_listing<
         probe!("resolve pw+gr info");
 
         let chunk_size = 100000;
-        let num_tasks = (selected_items.len() + chunk_size - 1) / chunk_size;
+        let num_tasks = (selected_items.len() + chunk_size - 1) / (chunk_size);
         let mut results: Vec<Mutex<Option<(PwInfoCache, GrInfoCache)>>> =
             Vec::new();
         results.resize_with(num_tasks, Default::default);

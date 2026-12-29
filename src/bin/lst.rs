@@ -1602,8 +1602,18 @@ impl<
 fn t_sizeof_mini_item() {
     use std::mem::size_of;
 
-    assert_eq!(size_of::<MiniItem<&SegmentedPath>>(), 40);
-    assert_eq!(size_of::<[MiniItem<&SegmentedPath>; 10]>(), 400);
+    // There would be room for a 1.5x space optimization if millisec
+    // precision were enough: replace SystemTime with a 7 byte time
+    // and combine with UnixFileTypeMask
+    assert_eq!(size_of::<SystemTime>(), 16);
+    assert_eq!(size_of::<UnixFileTypeMask>(), 1);
+    assert_eq!(size_of::<&SegmentedPath>(), 8);
+    assert_eq!(size_of::<Option<Arc<ContentsWithMatchRange>>>(), 8);
+    // plus another normal reference, giving:
+    assert_eq!(16 + 8 + 8 + 8 + 8, 48);
+
+    assert_eq!(size_of::<MiniItem<&SegmentedPath>>(), 48);
+    assert_eq!(size_of::<[MiniItem<&SegmentedPath>; 10]>(), 480);
 }
 
 fn main_cont<'region, P>(

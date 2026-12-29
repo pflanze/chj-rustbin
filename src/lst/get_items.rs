@@ -27,7 +27,7 @@ use crate::{
     },
     path_file_kind::{FileKind, ToFileKind},
     shared_regions::SharedRegions,
-    time::{age_at::AgeAt, small_system_time::SmallSystemTime},
+    time::{age_at::AgeAt, small_system_time::SmallSystemTime9},
     try_chunks::TryChunksOp,
 };
 
@@ -207,7 +207,7 @@ impl RDev {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EssentialMetadata {
-    pub mtime: SmallSystemTime,
+    pub mtime: SmallSystemTime9,
     pub size: u64,
     pub mode: Mode,
     pub uid: Uid,
@@ -437,7 +437,7 @@ impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>
         }
     }
 
-    pub fn mtime(&self) -> SmallSystemTime {
+    pub fn mtime(&self) -> SmallSystemTime9 {
         self.metadata.mtime
     }
 

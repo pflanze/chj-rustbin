@@ -198,7 +198,7 @@ impl RDev {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EssentialMetadata {
     pub mtime: SmallSystemTime,
     pub mode: Mode,

@@ -1492,6 +1492,7 @@ where
         shared_regions,
     } = &cont_vals;
 
+    let mut num_paths = 0;
     let mut basepath_to_omit = None;
     let mut paths = Bag::Empty;
     let mut errors = Bag::Empty;
@@ -1521,6 +1522,7 @@ where
             .collect::<Result<_>>()?;
         for (basepath, (pths, errs)) in bags {
             basepath_to_omit = Some(basepath);
+            num_paths += 1;
             paths.push_bag(pths);
             errors.push_bag(errs);
         }
@@ -1528,7 +1530,7 @@ where
     let omit_this_base_path = if opt.fullpath {
         None
     } else {
-        if opt.ls.len() == 1 {
+        if num_paths == 1 {
             basepath_to_omit
         } else {
             // show full paths to avoid ambiguity

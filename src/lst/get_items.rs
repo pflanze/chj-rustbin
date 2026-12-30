@@ -178,6 +178,7 @@ impl Display for Mode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(packed)]
 pub struct RDev(u64);
 
 impl From<u64> for RDev {
@@ -214,13 +215,13 @@ fn t_size_of_essential_metadata() {
     assert_eq!(size_of::<Mode>(), 4);
     assert_eq!(size_of::<Uid>(), 4);
     assert_eq!(size_of::<Gid>(), 4);
-    assert_eq!(size_of::<Option<RDev>>(), 16); // XX
+    assert_eq!(size_of::<Option<RDev>>(), 9);
     assert_eq!(size_of::<Option<FileKind>>(), 1); // wow neat!
     assert_eq!(
         size_of::<EssentialMetadata>(),
-        12 + 4 + 4 + 4 + 8 + 8 + 16 + 1
-        // padding up to 64 B
-            + 7
+        12 + 4 + 4 + 4 + 8 + 8 + 9 + 1
+        // padding up to 56 B
+            + 6
     );
 }
 
@@ -351,8 +352,8 @@ fn t_sizes() {
     assert_eq!(size_of::<Gid>(), 4);
     assert_eq!(size_of::<FileKind>(), 1);
 
-    assert_eq!(size_of::<EssentialMetadata>(), 64);
-    assert_eq!(size_of::<Item<&Path, ()>>(), 104);
+    assert_eq!(size_of::<EssentialMetadata>(), 56);
+    assert_eq!(size_of::<Item<&Path, ()>>(), 96);
 }
 
 impl<'region, P: PossiblySegmentedPath<'region, INLINE>, INLINE>

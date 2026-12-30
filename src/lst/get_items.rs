@@ -200,13 +200,28 @@ impl RDev {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EssentialMetadata {
     pub mtime: SmallSystemTime,
-    pub size: u64,
     pub mode: Mode,
     pub uid: Uid,
     pub gid: Gid,
+    pub size: u64,
     pub nlink: u64,
     pub device: Option<RDev>,
     pub file_kind: Option<FileKind>,
+}
+
+#[test]
+fn t_size_of_essential_metadata() {
+    assert_eq!(size_of::<Mode>(), 4);
+    assert_eq!(size_of::<Uid>(), 4);
+    assert_eq!(size_of::<Gid>(), 4);
+    assert_eq!(size_of::<Option<RDev>>(), 16); // XX
+    assert_eq!(size_of::<Option<FileKind>>(), 1); // wow neat!
+    assert_eq!(
+        size_of::<EssentialMetadata>(),
+        12 + 4 + 4 + 4 + 8 + 8 + 16 + 1
+        // padding up to 64 B
+            + 7
+    );
 }
 
 impl EssentialMetadata {

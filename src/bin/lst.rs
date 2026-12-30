@@ -1313,12 +1313,6 @@ fn main() -> Result<()> {
 
     let opt = Arc::new(Opt::parse());
 
-    // To avoid ambiguity when the same path is given for both path
-    // collection modes:
-    if !opt.ls.is_empty() && !opt.find.is_empty() {
-        bail!("please only give one of the --ls or --find options")
-    }
-
     if opt.verbose {
         unsafe {
             std::env::set_var("RUST_LOG", "info");
@@ -1387,10 +1381,7 @@ fn main() -> Result<()> {
         opt.verbose || opt.debug,
     );
 
-    // Read the paths as blocks (as `Vec<u8>`) of some number of
-    // null-terminated paths each, in either mode; pass to the
-    // continuation in either of the supported path implementations
-
+    // Pack up the context to pass it to the continuation
     macro_rules! cont_values {
         () => {
             ContVals {
@@ -1404,6 +1395,13 @@ fn main() -> Result<()> {
         };
     }
 
+    let basepaths: Vec<(GetKind, &Path)> = {
+        let mut v: Vec<_> =
+            opt.ls.iter().map(|p| (GetKind::Ls, &**p)).collect();
+        v.extend(opt.find.iter().map(|p| (GetKind::Find, &**p)));
+        v
+    };
+
     let path_in_region = |basepath: &Path| -> Result<_> {
         let mut region = shared_regions.get_region();
         Ok(region.allocate_path(basepath))
@@ -1415,40 +1413,20 @@ fn main() -> Result<()> {
             .ok_or_else(|| anyhow!("path {basepath:?} is not valid"))
     };
 
-    if !opt.ls.is_empty() {
+    if !basepaths.is_empty() {
         if opt.dev_old_path {
-            cont_get_items_from_dirs_via(
+            cont_get_items_from_dirs(
                 cont_values!(),
                 &get_items,
-                &opt.ls,
+                basepaths,
                 &path_in_region,
-                GetKind::Ls,
             )
         } else {
-            cont_get_items_from_dirs_via(
+            cont_get_items_from_dirs(
                 cont_values!(),
                 &get_items,
-                &opt.ls,
+                basepaths,
                 &path_segmented,
-                GetKind::Ls,
-            )
-        }
-    } else if !opt.find.is_empty() {
-        if opt.dev_old_path {
-            cont_get_items_from_dirs_via(
-                cont_values!(),
-                &get_items,
-                &opt.find,
-                &path_in_region,
-                GetKind::Find,
-            )
-        } else {
-            cont_get_items_from_dirs_via(
-                cont_values!(),
-                &get_items,
-                &opt.find,
-                &path_segmented,
-                GetKind::Find,
             )
         }
     } else {
@@ -1473,12 +1451,11 @@ enum GetKind {
     Find,
 }
 
-fn cont_get_items_from_dirs_via<'region, P>(
+fn cont_get_items_from_dirs<'region, P>(
     cont_vals: ContVals<'region>,
     get_items: &GetItems<InlineLst>,
-    basepaths: &Vec<PathBuf>,
+    basepaths: Vec<(GetKind, &Path)>,
     convert_path: impl Fn(&Path) -> Result<P> + Sync + Send,
-    get_kind: GetKind,
 ) -> Result<()>
 where
     P: PossiblySegmentedPath<'region, InlineLst> + Copy + Sync + Send + 'region,
@@ -1501,7 +1478,7 @@ where
 
         let bags: Vec<_> = basepaths
             .into_par_iter()
-            .map(|basepath| {
+            .map(|(get_kind, basepath)| {
                 let basepath = convert_path(basepath)?;
                 Ok((
                     basepath,

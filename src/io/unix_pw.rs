@@ -7,6 +7,7 @@ use libc::{getpwuid_r, passwd, uid_t};
 use crate::merge_trait::Merge;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(packed)]
 pub struct Uid(uid_t);
 
 impl From<uid_t> for Uid {

@@ -7,6 +7,7 @@ use libc::{getgrgid_r, gid_t, group};
 use crate::merge_trait::Merge;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(packed)]
 pub struct Gid(gid_t);
 
 impl From<gid_t> for Gid {

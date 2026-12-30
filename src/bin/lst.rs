@@ -1,6 +1,7 @@
 use std::{
     borrow::Borrow,
     cmp::Ordering,
+    collections::HashMap,
     ffi::OsString,
     io::{BufWriter, IoSlice, stdin, stdout},
     marker::PhantomData,
@@ -62,6 +63,7 @@ use chj_rustbin::{
         yattable::{Widths, YatTable},
     },
     time::{age_at::AgeAt, small_system_time::SmallSystemTime},
+    util::display_vec::DebugItems,
 };
 
 const MIN_OUT_SLICE_LEN: usize = 500000;
@@ -169,6 +171,11 @@ struct Opt {
     /// stdin: list the file tree in the given directories (all depths)
     #[clap(long)]
     find: Vec<PathBuf>,
+
+    /// Do not report an error if the same base path is given multiple
+    /// times via --ls or --find (or a mix there-of)
+    #[clap(long)]
+    allow_duplicate_basepaths: bool,
 
     /// When using `--find` or `--ls`, include the given directory itself
     /// as an item (by default, only include the items found inside the dir)
@@ -1401,6 +1408,32 @@ fn main() -> Result<()> {
         v.extend(opt.find.iter().map(|p| (GetKind::Find, &**p)));
         v
     };
+
+    if !opt.allow_duplicate_basepaths {
+        let mut path_duplicate_counts = HashMap::new();
+        for (_kind, path) in &basepaths {
+            match path_duplicate_counts.entry(path) {
+                std::collections::hash_map::Entry::Occupied(occupied_entry) => {
+                    *occupied_entry.into_mut() += 1;
+                }
+                std::collections::hash_map::Entry::Vacant(vacant_entry) => {
+                    vacant_entry.insert(0);
+                }
+            }
+        }
+        let duplicates: Vec<_> = path_duplicate_counts
+            .iter()
+            .filter_map(
+                |(path, count)| if *count > 0 { Some(**path) } else { None },
+            )
+            .collect();
+        if !duplicates.is_empty() {
+            bail!(
+                "these/this basepath(s) were/was given multiple times:\n  {}",
+                DebugItems(&duplicates)
+            )
+        }
+    }
 
     let path_in_region = |basepath: &Path| -> Result<_> {
         let mut region = shared_regions.get_region();

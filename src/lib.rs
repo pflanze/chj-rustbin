@@ -42,6 +42,7 @@ pub mod path_from;
 pub mod path_split;
 pub mod path_util;
 pub mod position;
+pub mod priorities;
 pub mod range;
 pub mod region;
 pub mod script_tools;

@@ -12,15 +12,21 @@ use chj_rustbin::{
         get_items::{GetItems, GetItemsIgnore, GetItemsInfo, Item},
         segmented_path::{SegmentedPath, tmp_path_buffer},
     },
+    parse::parsers::ParseableStr,
+    priorities::parse_dates::{
+        ParseDatOptions, parse_dat, parse_path_parse_dat_options,
+    },
     shared_regions::{NonCollecting, SharedRegion, SharedRegions},
     util::display_vec::DisplayItems,
 };
+use chrono::NaiveDateTime;
 use clap_with_warnings::clap_with_warnings;
 use editdistancek::edit_distance_bounded;
 use rayon::{
     iter::{IntoParallelIterator, ParallelIterator},
     slice::ParallelSliceMut,
 };
+use saturate::SaturatingInto;
 
 #[cfg(not(miri))]
 #[global_allocator]
@@ -34,7 +40,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 struct Opts {
     #[clap(short, long)]
     verbose: bool,
-    #[clap(short, long)]
+    #[clap(long)]
     debug: bool,
 
     /// Base directory path
@@ -62,6 +68,12 @@ struct Opts {
     #[clap(short, long, default_value = "25")]
     k: usize,
 
+    /// Try to match dates in the format `2027-01-01_135752_Fri` at
+    /// the beginning of file names, with the given number subtracted
+    /// from the edit distance value
+    #[clap(short, long)]
+    date_match: Option<usize>,
+
     paths: Vec<PathBuf>,
 }
 
@@ -73,9 +85,20 @@ fn path_to_segmented<'g>(
         .ok_or_else(|| anyhow!("path {path:?} is not valid"))
 }
 
+fn parse_dat_from_spath<'t>(
+    spath: &'t SegmentedPath<'t>,
+    parse_dat_options: &ParseDatOptions,
+) -> Option<NaiveDateTime> {
+    let file_name = spath.orig_name();
+    let s = file_name.to_str()?;
+    let ps = ParseableStr::new(s);
+    let (dat, _rest) = parse_dat(&ps, parse_dat_options).ok()?;
+    dat.into_naive_date_time().ok()
+}
+
 #[derive(Debug)]
 struct ScoredPath<'g> {
-    score: usize,
+    score: isize,
     path: &'g SegmentedPath<'g>,
 }
 
@@ -86,6 +109,7 @@ fn scored_paths_in<'g>(
     found_items: &[Item<'g, &'g SegmentedPath<'g>, Inline>],
     path_to_resolve: &'g SegmentedPath<'g>,
     k: usize,
+    date_match: &Option<(NaiveDateTime, isize, &ParseDatOptions)>,
 ) -> Vec<ScoredPath<'g>> {
     // Convert path back, to canonicalize (clean it up the same way)
     let mut buf = tmp_path_buffer();
@@ -95,16 +119,26 @@ fn scored_paths_in<'g>(
         .into_par_iter()
         .filter_map(|item| {
             let mut buf = tmp_path_buffer();
-            let item_path = item.path.to_path(&mut buf);
+            let item_path: &Path = item.path.to_path(&mut buf);
             let score = edit_distance_bounded(
                 item_path.as_os_str().as_encoded_bytes(),
                 path_to_resolve.as_os_str().as_encoded_bytes(),
                 k,
             )?;
-            Some(ScoredPath {
-                score,
-                path: item.path,
-            })
+            let path: &SegmentedPath = item.path;
+            let mut score: isize = score.saturating_into();
+            if let Some((expected_dat, sub_score, parse_dat_options)) =
+                date_match
+            {
+                if let Some(dat) = parse_dat_from_spath(path, parse_dat_options)
+                {
+                    if dat == *expected_dat {
+                        score = score.saturating_sub(*sub_score);
+                    }
+                }
+            }
+
+            Some(ScoredPath { score, path })
         })
         .collect();
 
@@ -162,6 +196,8 @@ fn main() -> Result<()> {
 
     let all_paths = all_paths.par_flatten(500000);
 
+    let parse_dat_options = parse_path_parse_dat_options(true);
+
     let scored_pathss: Vec<_> = opts
         .paths
         .into_par_iter()
@@ -169,9 +205,25 @@ fn main() -> Result<()> {
             if !path.is_relative() {
                 bail!("path is not relative: {path:?}")
             }
+
             let mut region = shared_regions.get_region();
             let spath = path_to_segmented(&path, &mut region)?;
-            let scored_paths = scored_paths_in(&all_paths, spath, opts.k);
+
+            let date_match: Option<(NaiveDateTime, isize, &ParseDatOptions)> =
+                if let Some(score) = opts.date_match {
+                    if let Some(dat) =
+                        parse_dat_from_spath(&spath, &parse_dat_options)
+                    {
+                        Some((dat, score.saturating_into(), &parse_dat_options))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+
+            let scored_paths =
+                scored_paths_in(&all_paths, spath, opts.k, &date_match);
             if !opts.allow_missing {
                 if scored_paths.is_empty() {
                     bail!("no match for path {path:?}")

@@ -184,6 +184,7 @@ dependencies = [
  "rayon",
  "ref-cons-list",
  "regex",
+ "saturate",
  "tai64",
  "tempfile",
  "terminal_size",
@@ -1109,6 +1110,12 @@ dependencies = [
  "linux-raw-sys",
  "windows-sys 0.48.0",
 ]
+
+[[package]]
+name = "saturate"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1022c19ab06ee50fcf3c000876f7373f53917a123aeef87b612535410157fe60"
 
 [[package]]
 name = "scopeguard"

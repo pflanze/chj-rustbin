@@ -67,7 +67,8 @@ pub struct StringParseContext<B: Backing> {
 //     }
 // }
 
-impl<'t, B: Backing> IntoOwningBacking<B::Owned> for StringParseContext<&'t B>
+impl<'t, B: Backing + ?Sized> IntoOwningBacking<B::Owned>
+    for StringParseContext<&'t B>
 where
     B::Owned: Backing,
     &'t B: Backing,

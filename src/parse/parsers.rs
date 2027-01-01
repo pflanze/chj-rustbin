@@ -11,13 +11,13 @@ use super::parse_error::{Backing, IntoOwningBacking, StringParseContext};
 /// Parameterize with the *non*-reference type, e.g. `str`. It stores
 /// only references inside.
 #[derive(Debug, Copy, PartialEq, Eq)]
-pub struct ParseableStr<'t, B: Backing> {
+pub struct ParseableStr<'t, B: Backing + ?Sized> {
     pub position: usize,
     pub backing: &'t B,
     pub s: &'t str,
 }
 
-impl<'t, B: Backing> Clone for ParseableStr<'t, B> {
+impl<'t, B: Backing + ?Sized> Clone for ParseableStr<'t, B> {
     fn clone(&self) -> Self {
         let ParseableStr {
             position,
@@ -32,7 +32,7 @@ impl<'t, B: Backing> Clone for ParseableStr<'t, B> {
     }
 }
 
-impl<'t, B: Backing> ParseableStr<'t, B> {
+impl<'t, B: Backing + ?Sized> ParseableStr<'t, B> {
     pub fn new(backing: &'t B) -> Self {
         Self {
             position: 0,
@@ -105,7 +105,8 @@ where
 // XX hmm why both IntoOwningParseContext an From ?  Now thinking
 // about From and Into instead of ToOwned and Borrow?
 
-impl<'s, B: Backing> From<ParseableStr<'s, B>> for StringParseContext<&'s B>
+impl<'s, B: Backing + ?Sized> From<ParseableStr<'s, B>>
+    for StringParseContext<&'s B>
 where
     &'s B: Backing,
 {
@@ -119,7 +120,7 @@ where
     }
 }
 
-impl<'r, 's, B: Backing> From<&'r ParseableStr<'s, B>>
+impl<'r, 's, B: Backing + ?Sized> From<&'r ParseableStr<'s, B>>
     for StringParseContext<&'s B>
 where
     &'s B: Backing,
@@ -136,14 +137,14 @@ where
 
 #[derive(Debug, thiserror::Error)]
 #[error("expected {:?}", self.needle)]
-pub struct ExpectedString<'t, B: Backing> {
+pub struct ExpectedString<'t, B: Backing + ?Sized> {
     pub needle: &'t str,
     pub context: ParseableStr<'t, B>,
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
 #[error("expected {}", self.desc)]
-pub struct Expected<'t, B: Backing> {
+pub struct Expected<'t, B: Backing + ?Sized> {
     pub desc: &'t str,
     pub context: ParseableStr<'t, B>,
 }
@@ -158,7 +159,7 @@ pub struct FromStrError {
     pub position: usize,
 }
 
-impl<'t, B: Backing> From<Box<ExpectedString<'t, B>>>
+impl<'t, B: Backing + ?Sized> From<Box<ExpectedString<'t, B>>>
     for ParseError<StringParseContext<&'t B>>
 where
     &'t B: Backing,
@@ -174,7 +175,7 @@ where
     }
 }
 
-impl<'t, B: Backing> From<Box<Expected<'t, B>>>
+impl<'t, B: Backing + ?Sized> From<Box<Expected<'t, B>>>
     for ParseError<StringParseContext<&'t B>>
 where
     &'t B: Backing,
@@ -202,7 +203,7 @@ pub enum ParseFailure {
 //     position: usize
 // }
 
-impl<'t, B: Backing> From<&'t B> for ParseableStr<'t, B> {
+impl<'t, B: Backing + ?Sized> From<&'t B> for ParseableStr<'t, B> {
     fn from(s: &'t B) -> Self {
         ParseableStr {
             position: 0,
@@ -212,7 +213,7 @@ impl<'t, B: Backing> From<&'t B> for ParseableStr<'t, B> {
     }
 }
 
-pub trait FromParseableStr<'s, B: Backing + 's>: Sized
+pub trait FromParseableStr<'s, B: Backing + ?Sized + 's>: Sized
 where
     &'s B: Backing,
 {
@@ -229,7 +230,7 @@ pub struct Separator {
     pub alternatives: &'static [&'static str],
 }
 
-impl<'t, B: Backing> ParseableStr<'t, B> {
+impl<'t, B: Backing + ?Sized> ParseableStr<'t, B> {
     /// Parse the whole string via `FromStr`, returning error information.
     pub fn parse<T: FromStr>(&self) -> Result<T, Box<FromStrError>>
     where

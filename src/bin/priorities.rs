@@ -182,7 +182,7 @@ impl Default for TaskSize {
     }
 }
 
-impl<'s, B: Backing + 's> FromParseableStr<'s, B> for TaskSize
+impl<'s, B: Backing + ?Sized + 's> FromParseableStr<'s, B> for TaskSize
 where
     &'s B: Backing,
 {
@@ -213,7 +213,7 @@ pub struct Importance {
     level: ImportanceLevel,
 }
 
-impl<'s, B: Backing + 's> FromParseableStr<'s, B> for Importance
+impl<'s, B: Backing + ?Sized + 's> FromParseableStr<'s, B> for Importance
 where
     &'s B: Backing,
 {
@@ -264,7 +264,7 @@ pub enum Priority<C: ParseContext> {
     Level(ManualPriorityLevel),
 }
 
-impl<'s, B: Backing> IntoOwningBacking<B::Owned>
+impl<'s, B: Backing + ?Sized> IntoOwningBacking<B::Owned>
     for Priority<StringParseContext<&'s B>>
 where
     &'s B: Backing,
@@ -634,7 +634,7 @@ impl<C: ParseContext> Default for Priority<C> {
 // If you're looking for an `impl From<NaiveDateTime> for Priority`,
 // just use `Priority::Date(ndt)`.
 
-impl<'s, B: Backing + Debug> FromParseableStr<'s, B>
+impl<'s, B: Backing + Debug + ?Sized> FromParseableStr<'s, B>
     for Priority<StringParseContext<&'s B>>
 where
     &'s B: Backing,
@@ -684,7 +684,7 @@ struct Dependencies {
 
 impl Dependencies {
     // XX move this into `impl ParseableStr for Dependencies`!
-    pub fn from_parseable_str<'s, B: Backing + Debug>(
+    pub fn from_parseable_str<'s, B: Backing + Debug + ?Sized>(
         s: &ParseableStr<'s, B>,
     ) -> Result<Self, ParseError<StringParseContext<&'s B>>>
     where
@@ -782,7 +782,7 @@ impl<C: ParseContext> TaskInfoDeclarations<C> {
     }
 }
 
-impl<'s, B: Backing> IntoOwningBacking<B::Owned>
+impl<'s, B: Backing + ?Sized> IntoOwningBacking<B::Owned>
     for TaskInfoDeclarations<StringParseContext<&'s B>>
 where
     &'s B: Backing,
@@ -1142,7 +1142,7 @@ macro_rules! def_builder_setter {
     }
 }
 
-impl<'s, B: Backing + Debug>
+impl<'s, B: Backing + Debug + ?Sized>
     TaskInfoDeclarationsBuilder<StringParseContext<&'s B>>
 where
     &'s B: Backing + Debug,
@@ -1184,7 +1184,7 @@ impl<C: ParseContext> From<TaskInfoDeclarationsBuilder<C>>
     }
 }
 
-fn expect_str_or_eos<'s, B: Backing>(
+fn expect_str_or_eos<'s, B: Backing + ?Sized>(
     s: ParseableStr<'s, B>,
     needle: &'s str,
 ) -> Result<ParseableStr<'s, B>, ParseError<StringParseContext<&'s B>>>
@@ -1199,7 +1199,7 @@ where
         }))
 }
 
-fn expect_comma_or_eos<'s, B: Backing>(
+fn expect_comma_or_eos<'s, B: Backing + ?Sized>(
     s: ParseableStr<'s, B>,
 ) -> Result<ParseableStr<'s, B>, ParseError<StringParseContext<&'s B>>>
 where
@@ -1215,7 +1215,7 @@ where
 // part of it, `[single_value]` and `single_value` are treated the
 // same. "List" context expects at least one value.
 #[allow(clippy::type_complexity)]
-fn take_one_value_from<'s, B: Backing>(
+fn take_one_value_from<'s, B: Backing + ?Sized>(
     s: ParseableStr<'s, B>,
 ) -> Result<
     (ParseableStr<'s, B>, ParseableStr<'s, B>),
@@ -1304,7 +1304,7 @@ fn t_take_one_value_from() {
 // Tries to parse a key/value pair, returns the rest after the value
 // (which includes the comma and further arguments, to be handled by
 // the caller)
-fn inside_parse_key_val<'s, B: Backing + Debug>(
+fn inside_parse_key_val<'s, B: Backing + Debug + ?Sized>(
     builder: &TaskInfoDeclarationsBuilder<StringParseContext<&'s B>>,
     ident: &ParseableStr<'s, B>,
     rest: &ParseableStr<'s, B>,
@@ -1372,7 +1372,7 @@ fn assert_inside_parse_case(s: &str) {
 // Attempt to parse an identifier as a 'class' name; nothing must come
 // after `ident` (except comma or further arguments, to be checked by
 // the caller). Returns the values to be set.
-fn inside_parse_class<'t, B: Backing, C: ParseContext>(
+fn inside_parse_class<'t, B: Backing + ?Sized, C: ParseContext>(
     ident: &ParseableStr<'t, B>,
 ) -> Option<(TaskSize, Priority<C>)> {
     match ident.s {
@@ -1438,7 +1438,7 @@ fn inside_parse_class<'t, B: Backing, C: ParseContext>(
 
 // Expect non-key-value-pair values which aren't one of the constant
 // 'class' strings.
-fn inside_parse_variable<'s, B: Backing + Debug>(
+fn inside_parse_variable<'s, B: Backing + Debug + ?Sized>(
     builder: &TaskInfoDeclarationsBuilder<StringParseContext<&'s B>>,
     p: &ParseableStr<'s, B>,
 ) -> Result<ParseableStr<'s, B>, ParseError<StringParseContext<&'s B>>>
@@ -1466,7 +1466,7 @@ where
 }
 
 // Receives the whole string between '{' and '}'
-fn parse_inside<'s, B: Backing + Debug>(
+fn parse_inside<'s, B: Backing + Debug + ?Sized>(
     s: &ParseableStr<'s, B>,
 ) -> Result<
     TaskInfoDeclarations<StringParseContext<&'s B>>,
@@ -1551,7 +1551,7 @@ fn is_word_boundary(c: Option<char>) -> bool {
 // same as marker strings within those; see `find_all_parsed_markers`
 // for handling that after the fact. (Performance: there could be a
 // better algorithm.)
-fn find_all_markers<'s, B: Backing>(
+fn find_all_markers<'s, B: Backing + ?Sized>(
     s: &ParseableStr<'s, B>,
 ) -> Vec<(WorkflowStatus, ParseableStr<'s, B>, ParseableStr<'s, B>)> {
     let mut found = Vec::new();
@@ -1603,7 +1603,7 @@ fn t_find_all_markers() {
 // Parse a marker's optional `{..}` block, return parsed block and
 // rest
 #[allow(clippy::type_complexity)]
-fn parse_marker<'s, B: Backing + Debug>(
+fn parse_marker<'s, B: Backing + Debug + ?Sized>(
     (_status, marker_string, rest): (
         WorkflowStatus,
         ParseableStr<'s, B>,
@@ -1636,7 +1636,7 @@ where
 // Find and parse all markers (with their parsed block, if any),
 // skipping over marker strings that are within blocks.
 #[allow(clippy::type_complexity)]
-fn find_all_parsed_markers<'s, B: Backing + Debug>(
+fn find_all_parsed_markers<'s, B: Backing + Debug + ?Sized>(
     markers: Vec<(WorkflowStatus, ParseableStr<'s, B>, ParseableStr<'s, B>)>,
 ) -> Result<
     Vec<(
@@ -1709,7 +1709,7 @@ impl<C: ParseContext> MarkerStatus<C> {
 // skipped). Also see `WorkflowStatus::try_from` which does the same
 // evaluation for directories.
 #[allow(clippy::type_complexity)]
-fn find_marker_status<'s, B: Backing + Debug>(
+fn find_marker_status<'s, B: Backing + Debug + ?Sized>(
     markers: Vec<(
         Option<TaskInfoDeclarations<StringParseContext<&'s B>>>,
         WorkflowStatus,
@@ -1899,16 +1899,10 @@ fn parse_path(
     if verbose {
         eprintln!("parse_path({path:?})")
     };
-    let backing: String = item
-        .file_name
-        .to_str()
-        .ok_or_else(|| {
-            anyhow!(
-                "the file name in path {path:?} does not have valid encoding"
-            )
-        })?
-        .into();
-    let file_name = ParseableStr::from(&backing);
+    let backing = item.file_name.to_str().ok_or_else(|| {
+        anyhow!("the file name in path {path:?} does not have valid encoding")
+    })?;
+    let file_name = ParseableStr::from(backing);
 
     let (dependency_key_ndt, declarations, workflow_status_from_filename, is_archived
     ) = (|| -> Result<(Option<NaiveDateTime>,

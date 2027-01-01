@@ -26,7 +26,7 @@ pub struct NaiveDateTimeWithoutYear<C: ParseContext> {
 // {
 //     type Owning = NaiveDateTimeWithoutYear<StringParseContext<B>>;
 
-impl<'s, B: Backing> IntoOwningBacking<B::Owned>
+impl<'s, B: Backing + ?Sized> IntoOwningBacking<B::Owned>
     for NaiveDateTimeWithoutYear<StringParseContext<&'s B>>
 where
     &'s B: Backing,

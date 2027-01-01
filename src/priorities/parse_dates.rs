@@ -45,7 +45,7 @@ enum ParseTimeWdayErrorKind {
 // datetime value; it expects a separator at first. Returns (hour,
 // minute, second) along weekday info and the input rest.
 #[allow(clippy::type_complexity)]
-fn parse_time_wday<'s, B: Backing>(
+fn parse_time_wday<'s, B: Backing + ?Sized>(
     s: ParseableStr<'s, B>,
     options: &ParseDatOptions,
 ) -> Result<
@@ -163,7 +163,7 @@ where
 /// true, still parse weekday if present, but do not report match
 /// failures.
 #[allow(clippy::type_complexity)]
-pub fn parse_dat_without_year<'s, B: Backing + Debug>(
+pub fn parse_dat_without_year<'s, B: Backing + Debug + ?Sized>(
     s: &ParseableStr<'s, B>,
     options: &ParseDatOptions,
 ) -> Result<
@@ -251,7 +251,7 @@ pub enum NaiveDateTimeWithOrWithoutYear<C: ParseContext> {
     NaiveDateTimeWithoutYear(NaiveDateTimeWithoutYear<C>),
 }
 
-impl<'s, B: Backing> IntoOwningBacking<B::Owned>
+impl<'s, B: Backing + ?Sized> IntoOwningBacking<B::Owned>
     for NaiveDateTimeWithOrWithoutYear<StringParseContext<&'s B>>
 where
     &'s B: Backing,
@@ -283,7 +283,7 @@ impl<C: ParseContext> NaiveDateTimeWithOrWithoutYear<C> {
 
 // "2024-09-29_205249_Sun" -- XX update
 #[allow(clippy::type_complexity)]
-pub fn parse_dat<'s, B: Backing + Debug>(
+pub fn parse_dat<'s, B: Backing + Debug + ?Sized>(
     s: &ParseableStr<'s, B>,
     options: &ParseDatOptions,
 ) -> Result<
@@ -369,7 +369,7 @@ pub const fn flexible_parse_dat_options(
 }
 
 // For command line arguments and the date in `OPEN{2024-11-10}` or `OPEN{11-10}`.
-pub fn parse_date_time_argument<'s, B: Backing + Debug>(
+pub fn parse_date_time_argument<'s, B: Backing + Debug + ?Sized>(
     s: &ParseableStr<'s, B>,
     time_is_optional: bool,
 ) -> Result<

@@ -1,4 +1,5 @@
 use std::{
+    ffi::OsString,
     io::{Write, stdout},
     marker::PhantomData,
     num::NonZeroUsize,
@@ -7,6 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use chj_rustbin::{
+    efficient_regex::EfficientRegex,
     file_location,
     lst::{
         get_items::{GetItems, GetItemsIgnore, GetItemsInfo, Item},
@@ -26,6 +28,7 @@ use rayon::{
     iter::{IntoParallelIterator, ParallelIterator},
     slice::ParallelSliceMut,
 };
+use regex::Regex;
 use saturate::SaturatingInto;
 
 #[cfg(not(miri))]
@@ -73,6 +76,20 @@ struct Opts {
     /// from the edit distance value
     #[clap(short, long)]
     date_match: Option<usize>,
+
+    /// Ignore paths matching the given regex (not glob pattern!)
+    #[clap(long)]
+    ignore_path_regex: Vec<Regex>,
+
+    /// Ignore items matching the given file name (not a regex or glob
+    /// pattern, and must not contain slashes)
+    #[clap(long)]
+    ignore_item_name: Vec<OsString>,
+
+    /// Ignore items for which the file name matches the given regex
+    /// (not glob pattern!)
+    #[clap(long)]
+    ignore_item_regex: Vec<Regex>,
 
     paths: Vec<PathBuf>,
 }
@@ -160,14 +177,25 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    let ignore_path_regex = if opts.ignore_path_regex.is_empty() {
+        None
+    } else {
+        Some(EfficientRegex::new_either_from(&opts.ignore_path_regex))
+    };
+
+    let ignore_item_regex = if opts.ignore_item_regex.is_empty() {
+        None
+    } else {
+        Some(EfficientRegex::new_either_from(&opts.ignore_item_regex))
+    };
+
     // Get all paths below current working directory
 
     let get_items = GetItems::<Inline> {
         ignore: GetItemsIgnore {
-            // XX add options?
-            ignore_path_regex: None,
-            ignore_item_names: vec![],
-            ignore_item_regex: None,
+            ignore_path_regex,
+            ignore_item_names: opts.ignore_item_name.clone(),
+            ignore_item_regex,
             _phantom: PhantomData,
         },
         info: GetItemsInfo {

@@ -39,6 +39,12 @@ pub trait ParseContext: PartialEq {
     /// `original_input` must be the original string on which this
     /// error is based (so that position matches up).
     fn show_context(&self, out: &mut String);
+
+    fn to_context_string(&self) -> String {
+        let mut s = String::new();
+        self.show_context(&mut s);
+        s
+    }
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -113,7 +119,8 @@ impl<B: Backing> ParseContext for StringParseContext<B> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("parse error: {message} at {}", context.to_context_string())]
 pub struct ParseError<C: ParseContext> {
     pub message: String,
     pub context: C,

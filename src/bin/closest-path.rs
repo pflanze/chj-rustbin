@@ -1,0 +1,208 @@
+use std::{
+    io::{Write, stdout},
+    marker::PhantomData,
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, anyhow, bail};
+use chj_rustbin::{
+    file_location,
+    lst::{
+        get_items::{GetItems, GetItemsIgnore, GetItemsInfo, Item},
+        segmented_path::{SegmentedPath, tmp_path_buffer},
+    },
+    shared_regions::{NonCollecting, SharedRegion, SharedRegions},
+    util::display_vec::DisplayItems,
+};
+use clap_with_warnings::clap_with_warnings;
+use editdistancek::edit_distance_bounded;
+use rayon::{
+    iter::{IntoParallelIterator, ParallelIterator},
+    slice::ParallelSliceMut,
+};
+
+#[cfg(not(miri))]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+#[clap_with_warnings]
+#[derive(clap::Parser, Debug)]
+#[clap(next_line_help = true)]
+/// Find the existing path(s) below a base directory that matches (a)
+/// given path(s) most closely by edit distance
+struct Opts {
+    #[clap(short, long)]
+    verbose: bool,
+    #[clap(short, long)]
+    debug: bool,
+
+    /// Base directory path
+    #[clap(short, long, default_value = ".")]
+    base: PathBuf,
+
+    /// Show that many of the top paths (by default, only the
+    /// alphabetically first path of the smallest edit distance is
+    /// shown)
+    #[clap(short, long, default_value = "1")]
+    n: NonZeroUsize,
+
+    /// Show the score for each path, too
+    #[clap(short, long)]
+    show_score: bool,
+
+    /// If no path exist with an edit distance <= k from a given path
+    /// argument, by default an error is reported; with this option,
+    /// instead no output is shown for such paths.
+    #[clap(short, long)]
+    allow_missing: bool,
+
+    /// The maximum edit distance to consider before reporting an
+    /// error instead. The higher the value the costlier.
+    #[clap(short, long, default_value = "25")]
+    k: usize,
+
+    paths: Vec<PathBuf>,
+}
+
+fn path_to_segmented<'g>(
+    path: &Path,
+    region: &mut SharedRegion<'g, NonCollecting>,
+) -> Result<&'g SegmentedPath<'g>> {
+    SegmentedPath::new_from_path(path, region)
+        .ok_or_else(|| anyhow!("path {path:?} is not valid"))
+}
+
+#[derive(Debug)]
+struct ScoredPath<'g> {
+    score: usize,
+    path: &'g SegmentedPath<'g>,
+}
+
+/// Convert `path` to the actually existing path that fits best
+///
+/// `k` is the max edit distance above which a path is ignored
+fn scored_paths_in<'g>(
+    found_items: &[Item<'g, &'g SegmentedPath<'g>, Inline>],
+    path_to_resolve: &'g SegmentedPath<'g>,
+    k: usize,
+) -> Vec<ScoredPath<'g>> {
+    // Convert path back, to canonicalize (clean it up the same way)
+    let mut buf = tmp_path_buffer();
+    let path_to_resolve = path_to_resolve.to_path(&mut buf);
+
+    let mut scored_paths: Vec<ScoredPath> = found_items
+        .into_par_iter()
+        .filter_map(|item| {
+            let mut buf = tmp_path_buffer();
+            let item_path = item.path.to_path(&mut buf);
+            let score = edit_distance_bounded(
+                item_path.as_os_str().as_encoded_bytes(),
+                path_to_resolve.as_os_str().as_encoded_bytes(),
+                k,
+            )?;
+            Some(ScoredPath {
+                score,
+                path: item.path,
+            })
+        })
+        .collect();
+
+    scored_paths.par_sort_by(|a, b| {
+        a.score.cmp(&b.score).then_with(|| a.path.cmp(b.path))
+    });
+
+    scored_paths
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Inline;
+
+fn main() -> Result<()> {
+    let opts = Opts::parse();
+    let eol = b"\n";
+
+    if opts.paths.is_empty() {
+        return Ok(());
+    }
+
+    // Get all paths below current working directory
+
+    let get_items = GetItems::<Inline> {
+        ignore: GetItemsIgnore {
+            // XX add options?
+            ignore_path_regex: None,
+            ignore_item_names: vec![],
+            ignore_item_regex: None,
+            _phantom: PhantomData,
+        },
+        info: GetItemsInfo {
+            long: false,
+            use_color: false,
+            _phantom: PhantomData,
+        },
+        _phantom: PhantomData,
+    };
+
+    let shared_regions = SharedRegions::new(
+        8 * 1048576,
+        file_location!(),
+        opts.verbose || opts.debug,
+    );
+
+    let mut region = shared_regions.get_region();
+    let base_path = path_to_segmented(&opts.base, &mut region)?;
+
+    let (all_paths, all_errors) =
+        get_items.find(base_path, false, &shared_regions)?;
+    let all_errors = all_errors.par_flatten(500000);
+    if !all_errors.is_empty() {
+        bail!("errors collecting paths:\n  {}", DisplayItems(&all_errors));
+    }
+
+    let all_paths = all_paths.par_flatten(500000);
+
+    let scored_pathss: Vec<_> = opts
+        .paths
+        .into_par_iter()
+        .map(|path| -> Result<_> {
+            if !path.is_relative() {
+                bail!("path is not relative: {path:?}")
+            }
+            let mut region = shared_regions.get_region();
+            let spath = path_to_segmented(&path, &mut region)?;
+            let scored_paths = scored_paths_in(&all_paths, spath, opts.k);
+            if !opts.allow_missing {
+                if scored_paths.is_empty() {
+                    bail!("no match for path {path:?}")
+                }
+            }
+            Ok(scored_paths)
+        })
+        .collect::<Vec<_>>();
+
+    let scored_pathss: Vec<_> =
+        scored_pathss.into_iter().collect::<Result<_>>()?;
+
+    (|| -> Result<()> {
+        let n: usize = opts.n.into();
+        let mut buf = tmp_path_buffer();
+        let mut out = stdout().lock();
+
+        for scored_paths in &scored_pathss {
+            for ScoredPath { score, path } in
+                &scored_paths[0..n.min(scored_paths.len())]
+            {
+                if opts.show_score {
+                    write!(out, "{score}\t")?;
+                }
+                out.write_all(
+                    path.to_path(&mut buf).as_os_str().as_encoded_bytes(),
+                )?;
+                out.write_all(eol)?
+            }
+        }
+        Ok(())
+    })()
+    .context("writing to stdout")
+}

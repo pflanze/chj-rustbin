@@ -39,6 +39,7 @@ pub mod parse;
 pub mod path;
 pub mod path_file_kind;
 pub mod path_from;
+pub mod path_split;
 pub mod path_util;
 pub mod position;
 pub mod range;

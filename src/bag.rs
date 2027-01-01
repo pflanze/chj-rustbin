@@ -316,6 +316,8 @@ impl<T> Bag<T> {
         out
     }
 
+    /// `min_out_slice_len`: the minimum len of `self` below which no
+    /// parallelism is used. 500000 seems like a good value?
     pub fn par_flatten(self, min_out_slice_len: usize) -> Vec<T>
     where
         T: Send,

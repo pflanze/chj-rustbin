@@ -113,6 +113,7 @@ install: /usr/local/bin/kernel-upgrade
 install: /usr/local/bin/eogfiles
 install: /usr/local/bin/linux-config-diff
 install: /usr/local/bin/gen-calendar
+install: /usr/local/bin/closest-path
 
 install-musl:
 	TARGET=x86_64-unknown-linux-musl make install

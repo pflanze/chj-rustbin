@@ -153,6 +153,7 @@ dependencies = [
  "clap-with-warnings",
  "dashmap",
  "derive_more",
+ "editdistancek",
  "enumn",
  "env_logger",
  "external-webget",
@@ -394,6 +395,12 @@ dependencies = [
  "quote",
  "syn 2.0.100",
 ]
+
+[[package]]
+name = "editdistancek"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e02df23d5b1c6f9e69fa603b890378123b93073df998a21e6e33b9db0a32613"
 
 [[package]]
 name = "either"

@@ -19,6 +19,8 @@ pub trait IntoOwningBacking<S: AsRef<str>> {
 /// location info.
 pub trait Backing: AsRef<str> + ToOwned + PartialEq {}
 
+// The & variants are for when &B is taken, which is good to make for
+// a sized type, for e.g. `struct StringParseContext`
 impl Backing for str {}
 impl Backing for &str {}
 impl Backing for String {}
@@ -50,7 +52,8 @@ impl ParseContext for NoContext {
 }
 
 /// A context for a parse error: the document ("backing") and position
-/// in it. Unlike ParseableStr, owns the Backing, and does not contain
+/// in it. Unlike ParseableStr, owns the Backing (but may be used with
+/// a `&T` where T: Backing if &T is also Backing), and does not contain
 /// the parsing window.
 #[derive(Debug)]
 pub struct StringParseContext<B: Backing> {

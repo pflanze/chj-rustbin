@@ -8,6 +8,8 @@ use crate::parse::parse_error::ParseError;
 
 use super::parse_error::{Backing, IntoOwningBacking, StringParseContext};
 
+/// Parameterize with the *non*-reference type, e.g. `str`. It stores
+/// only references inside.
 #[derive(Debug, Copy, PartialEq, Eq)]
 pub struct ParseableStr<'t, B: Backing> {
     pub position: usize,

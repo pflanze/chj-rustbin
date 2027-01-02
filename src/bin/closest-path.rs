@@ -116,7 +116,7 @@ fn parse_dat_from_spath<'t>(
 #[derive(Debug)]
 struct ScoredPath<'g> {
     score: isize,
-    path: &'g SegmentedPath<'g>,
+    spath: &'g SegmentedPath<'g>,
 }
 
 /// Convert `path` to the actually existing path that fits best
@@ -134,33 +134,48 @@ fn scored_paths_in<'g>(
 
     let mut scored_paths: Vec<ScoredPath> = found_items
         .into_par_iter()
-        .filter_map(|item| {
+        .filter_map(|item| -> Option<_> {
             let mut buf = tmp_path_buffer();
-            let item_path: &Path = item.path.to_path(&mut buf);
-            let score = edit_distance_bounded(
-                item_path.as_os_str().as_encoded_bytes(),
-                path_to_resolve.as_os_str().as_encoded_bytes(),
-                k,
-            )?;
-            let path: &SegmentedPath = item.path;
-            let mut score: isize = score.saturating_into();
-            if let Some((expected_dat, sub_score, parse_dat_options)) =
-                date_match
-            {
-                if let Some(dat) = parse_dat_from_spath(path, parse_dat_options)
+
+            let spath = item.path;
+            let (sub_score, is_dat_match) = 'score: {
+                if let Some((expected_dat, sub_score, parse_dat_options)) =
+                    date_match
                 {
-                    if dat == *expected_dat {
-                        score = score.saturating_sub(*sub_score);
+                    if let Some(dat) =
+                        parse_dat_from_spath(spath, parse_dat_options)
+                    {
+                        if dat == *expected_dat {
+                            break 'score (*sub_score, true);
+                        }
                     }
                 }
-            }
+                (0, false)
+            };
 
-            Some(ScoredPath { score, path })
+            let path: &Path = spath.to_path(&mut buf);
+            let score: isize = match edit_distance_bounded(
+                path.as_os_str().as_encoded_bytes(),
+                path_to_resolve.as_os_str().as_encoded_bytes(),
+                k,
+            ) {
+                Some(score) => score.saturating_into(),
+                None => {
+                    if is_dat_match {
+                        k.saturating_add(1).saturating_into()
+                    } else {
+                        return None;
+                    }
+                }
+            };
+            let score = score.saturating_sub(sub_score);
+
+            Some(ScoredPath { score, spath })
         })
         .collect();
 
     scored_paths.par_sort_by(|a, b| {
-        a.score.cmp(&b.score).then_with(|| a.path.cmp(b.path))
+        a.score.cmp(&b.score).then_with(|| a.spath.cmp(b.spath))
     });
 
     scored_paths
@@ -270,14 +285,14 @@ fn main() -> Result<()> {
         let mut out = stdout().lock();
 
         for scored_paths in &scored_pathss {
-            for ScoredPath { score, path } in
+            for ScoredPath { score, spath } in
                 &scored_paths[0..n.min(scored_paths.len())]
             {
                 if opts.show_score {
                     write!(out, "{score}\t")?;
                 }
                 out.write_all(
-                    path.to_path(&mut buf).as_os_str().as_encoded_bytes(),
+                    spath.to_path(&mut buf).as_os_str().as_encoded_bytes(),
                 )?;
                 out.write_all(eol)?
             }
